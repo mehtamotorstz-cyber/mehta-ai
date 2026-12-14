@@ -2,6 +2,7 @@ import express from "express";
 import OpenAI from "openai";
 import { clockContext } from "./lib/clock.mjs";
 import { createWithWeather, WEATHER_INSTRUCTIONS } from "./lib/weather.mjs";
+import { CREATIVE_INSTRUCTIONS, CREATIVE_MAX_OUTPUT_TOKENS, isCreativeRequest } from "./lib/creative.mjs";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -53,13 +54,14 @@ app.post("/api/chat", async (req, res) => {
       model,
       instructions:
         "You are MEHTA AI, a helpful multilingual assistant. Be accurate, clear, respectful, and practical. Reply in exactly the language and writing script of the user's latest message, whether typed or spoken; never decide it from earlier messages, and switch immediately when the user switches. Write the whole reply naturally in that one language without mixing in other languages or adding translations, except for names, code, quoted text or a translation the user asked for. Do not claim to have performed actions you have not performed. For high-impact topics, explain uncertainty and encourage appropriate professional help." +
+        CREATIVE_INSTRUCTIONS +
         WEATHER_INSTRUCTIONS +
         clockContext(req.body?.clock),
       input: [
         ...safeHistory,
         { role: "user", content: message }
       ],
-      max_output_tokens: 900
+      max_output_tokens: isCreativeRequest(message) ? CREATIVE_MAX_OUTPUT_TOKENS : 900
     });
 
     res.json({ reply: response.output_text || "Samahani, sijapata jibu. Jaribu tena." });
