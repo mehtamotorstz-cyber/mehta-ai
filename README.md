@@ -29,6 +29,10 @@ Optional environment variables (Netlify: Project configuration > Environment var
 
 Do not paste the API key into chat, `app.js`, `index.html`, or any public repository. Do not share screenshots that reveal the key.
 
+## Live weather
+- When someone asks about the weather in a city or region, `/api/chat` looks the place up with the free Open-Meteo geocoding API and fetches current conditions and a 3-day forecast from the Open-Meteo forecast API (no API key needed). The logic lives in `lib/weather.mjs` and is shared by the Netlify function and `server.js`.
+- MEHTA AI answers in the user's language. If Open-Meteo is unreachable (6-second timeout per request) or the place is not found, it says so instead of inventing conditions; the rest of the chat keeps working.
+
 ## Important first-release limitations
 - No user accounts yet. Chat history is saved only in the browser (localStorage) on each device; clearing site data removes it.
 - No Gmail/email connection yet. Email integration must use OAuth and explicit user permission.
