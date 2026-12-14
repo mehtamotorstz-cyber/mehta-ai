@@ -43,14 +43,14 @@ app.post("/api/chat", async (req, res) => {
         (item.role === "user" || item.role === "assistant") &&
         typeof item.content === "string"
       )
-      .slice(-12)
+      .slice(-24)
       .map(item => ({ role: item.role, content: item.content.slice(0, 4000) }));
 
     const model = process.env.OPENAI_MODEL || "gpt-6-luna";
     const response = await client.responses.create({
       model,
       instructions:
-        "You are MEHTA AI, a helpful multilingual assistant. Be accurate, clear, respectful, and practical. Reply in the language used by the user unless they request another language. Do not claim to have performed actions you have not performed. For high-impact topics, explain uncertainty and encourage appropriate professional help.",
+        "You are MEHTA AI, a helpful multilingual assistant. Be accurate, clear, respectful, and practical. Reply in exactly the language and writing script of the user's latest message, whether typed or spoken; never decide it from earlier messages, and switch immediately when the user switches. Write the whole reply naturally in that one language without mixing in other languages or adding translations, except for names, code, quoted text or a translation the user asked for. Do not claim to have performed actions you have not performed. For high-impact topics, explain uncertainty and encourage appropriate professional help.",
       input: [
         ...safeHistory,
         { role: "user", content: message }

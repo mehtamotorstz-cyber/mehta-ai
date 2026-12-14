@@ -30,7 +30,7 @@ Optional environment variables (Netlify: Project configuration > Environment var
 Do not paste the API key into chat, `app.js`, `index.html`, or any public repository. Do not share screenshots that reveal the key.
 
 ## Important first-release limitations
-- No user accounts or saved chat history yet.
+- No user accounts yet. Chat history is saved only in the browser (localStorage) on each device; clearing site data removes it.
 - No Gmail/email connection yet. Email integration must use OAuth and explicit user permission.
 - No billing/subscription system yet.
 - No app-store release yet.
