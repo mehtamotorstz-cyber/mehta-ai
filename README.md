@@ -29,6 +29,11 @@ Optional environment variables (Netlify: Project configuration > Environment var
 
 Do not paste the API key into chat, `app.js`, `index.html`, or any public repository. Do not share screenshots that reveal the key.
 
+## Creative writing
+- When someone asks for a story (stori, hadithi), a poem (shairi, mashairi), song lyrics (shairi za nyimbo, mashairi ya wimbo) or a plot outline (ploti), MEHTA AI writes it straight away in the user's own language (Swahili, English, Hindi, Spanish and others), composed natively rather than translated and without mixing in other languages.
+- Pieces are structured as plain text: a title, paragraphs or stanzas separated by blank lines, and song parts labelled in the user's language (for example Ubeti wa 1 / Kiitikio, Verse / Chorus, मुखड़ा / अंतरा, Verso / Estribillo). Swahili poems follow the classical shairi form (beti, mizani, vina, kibwagizo) unless free verse is requested.
+- These rules live in `lib/creative.mjs`, shared by the Netlify function and `server.js`. Creative requests get a larger reply limit so stories and songs are not cut off.
+
 ## Live weather
 - When someone asks about the weather in a city or region, `/api/chat` looks the place up with the free Open-Meteo geocoding API and fetches current conditions and a 3-day forecast from the Open-Meteo forecast API (no API key needed). The logic lives in `lib/weather.mjs` and is shared by the Netlify function and `server.js`.
 - MEHTA AI answers in the user's language. If Open-Meteo is unreachable (6-second timeout per request) or the place is not found, it says so instead of inventing conditions; the rest of the chat keeps working.
