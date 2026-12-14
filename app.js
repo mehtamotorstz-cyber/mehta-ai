@@ -1,47 +1,195 @@
 const form = document.getElementById("chatForm");
 const input = document.getElementById("messageInput");
-const sendButton = document.getElementById("sendButton");
+const actionButton = document.getElementById("actionButton");
 const micButton = document.getElementById("micButton");
-const langToggle = document.getElementById("langToggle");
-const langLabel = document.getElementById("langLabel");
+const plusButton = document.getElementById("plusButton");
+const plusMenu = document.getElementById("plusMenu");
+const menuLangValue = document.getElementById("menuLangValue");
+const langSelect = document.getElementById("langSelect");
 const voiceStatus = document.getElementById("voiceStatus");
 const footNote = document.getElementById("footNote");
 const welcome = document.getElementById("welcome");
 const chatArea = document.getElementById("chatArea");
 const history = [];
+let pending = false;
 
-/* ---------- Voice language (Kiswahili / English) ---------- */
-const LANGS = {
-  sw: { code: "sw-TZ", label: "Kiswahili" },
-  en: { code: "en-US", label: "English" }
+/* =====================================================================
+   Languages
+   ===================================================================== */
+
+// Default regional locale for each base language (used by speech recognition and voices).
+const DEFAULT_LOCALE = {
+  sw: "sw-TZ", en: "en-US", hi: "hi-IN", gu: "gu-IN", fr: "fr-FR", ar: "ar-SA", es: "es-ES",
+  pt: "pt-BR", de: "de-DE", it: "it-IT", nl: "nl-NL", ru: "ru-RU", uk: "uk-UA", pl: "pl-PL",
+  tr: "tr-TR", zh: "zh-CN", ja: "ja-JP", ko: "ko-KR", vi: "vi-VN", th: "th-TH", id: "id-ID",
+  ms: "ms-MY", fil: "fil-PH", bn: "bn-IN", pa: "pa-IN", mr: "mr-IN", ta: "ta-IN", te: "te-IN",
+  kn: "kn-IN", ml: "ml-IN", or: "or-IN", ne: "ne-NP", si: "si-LK", ur: "ur-PK", fa: "fa-IR",
+  he: "he-IL", el: "el-GR", am: "am-ET", my: "my-MM", km: "km-KH", lo: "lo-LA", ka: "ka-GE",
+  hy: "hy-AM", so: "so-SO", zu: "zu-ZA", af: "af-ZA", yo: "yo-NG", ig: "ig-NG", ha: "ha-NG"
 };
-let voiceLang = "sw";
-try {
-  const saved = localStorage.getItem("mehta-voice-lang");
-  if (saved && LANGS[saved]) voiceLang = saved;
-} catch {}
+const FEATURED = ["sw-TZ", "en-US", "hi-IN", "gu-IN", "fr-FR", "ar-SA", "es-ES"];
+const MORE = [
+  "sw-KE", "en-GB", "en-IN", "ur-PK", "bn-IN", "pa-IN", "mr-IN", "ta-IN", "te-IN", "kn-IN", "ml-IN",
+  "ne-NP", "si-LK", "zh-CN", "zh-TW", "ja-JP", "ko-KR", "vi-VN", "th-TH", "id-ID", "ms-MY", "fil-PH",
+  "pt-BR", "pt-PT", "de-DE", "it-IT", "nl-NL", "pl-PL", "ru-RU", "uk-UA", "tr-TR", "fa-IR", "he-IL",
+  "el-GR", "sv-SE", "nb-NO", "da-DK", "fi-FI", "cs-CZ", "ro-RO", "hu-HU", "am-ET", "so-SO", "zu-ZA",
+  "af-ZA", "yo-NG", "ig-NG", "ha-NG", "ar-EG", "fr-CA", "es-MX", "es-US"
+];
+// Codes that browsers and voice engines spell differently.
+const BASE_ALIASES = { iw: "he", in: "id", tl: "fil", no: "nb", jw: "jv" };
 
-function renderLang() {
-  langLabel.textContent = LANGS[voiceLang].label;
-  langToggle.title = voiceLang === "sw"
-    ? "Lugha ya sauti: Kiswahili (bonyeza kubadilisha kwenda English)"
-    : "Voice language: English (tap to switch to Kiswahili)";
-  if (recognition) recognition.lang = LANGS[voiceLang].code;
+function normLocale(code) {
+  return String(code || "").trim().replace(/_/g, "-");
 }
-langToggle.addEventListener("click", () => {
-  voiceLang = voiceLang === "sw" ? "en" : "sw";
-  try { localStorage.setItem("mehta-voice-lang", voiceLang); } catch {}
-  renderLang();
-  showStatus(voiceLang === "sw" ? "Lugha ya sauti: Kiswahili" : "Voice language: English");
-});
+function baseOf(code) {
+  const base = normLocale(code).split("-")[0].toLowerCase();
+  return BASE_ALIASES[base] || base;
+}
+function isLocale(code) {
+  return /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,3}$/i.test(normLocale(code));
+}
+function canonical(code) {
+  try { return Intl.getCanonicalLocales(normLocale(code))[0]; } catch { return normLocale(code); }
+}
 
+const browserLocales = (() => {
+  const list = [];
+  try { (navigator.languages || []).forEach(l => list.push(l)); } catch {}
+  try { if (navigator.language) list.push(navigator.language); } catch {}
+  return [...new Set(list.filter(isLocale).map(canonical))];
+})();
+const browserLocale = browserLocales[0] || "en-US";
+
+function displayName(code, inLang) {
+  try {
+    return new Intl.DisplayNames([inLang], { type: "language" }).of(code) || code;
+  } catch {
+    return code;
+  }
+}
+// "हिन्दी (भारत) · Hindi (India)"
+function optionLabel(code) {
+  const native = displayName(code, code);
+  const english = displayName(code, "en");
+  if (!native || native === code) return english === code ? code : english;
+  return native.toLowerCase() === english.toLowerCase() ? native : `${native} · ${english}`;
+}
+
+/* ---------- Saved preferences ---------- */
+function load(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function save(key, value) { try { localStorage.setItem(key, value); } catch {} }
+
+let voicePref = "auto";
+{
+  const saved = load("mehta-voice-lang");
+  if (saved === "sw") voicePref = "sw-TZ";          // older saved values
+  else if (saved === "en") voicePref = "en-US";
+  else if (saved && (saved === "auto" || isLocale(saved))) voicePref = saved;
+}
+let autoRead = load("mehta-auto-read") === "1";
+
+// The language the conversation is currently in (detected from what the user writes or says).
+let conversationLang = null;
+
+function localeFor(base) {
+  if (!base) return null;
+  if (voicePref !== "auto" && baseOf(voicePref) === base) return voicePref;
+  const fromBrowser = browserLocales.find(l => baseOf(l) === base);
+  return fromBrowser || DEFAULT_LOCALE[base] || base;
+}
+// Language the microphone listens in.
+function recognitionLocale() {
+  if (voicePref !== "auto") return voicePref;
+  return localeFor(conversationLang) || browserLocale;
+}
+// Language for app messages: Kiswahili when speaking Kiswahili, English otherwise.
+function uiLang() {
+  return baseOf(recognitionLocale()) === "sw" ? "sw" : "en";
+}
+function langName(code) {
+  return displayName(code, uiLang());
+}
+
+/* ---------- App messages (Kiswahili / English) ---------- */
+const STRINGS = {
+  sw: {
+    listening: "🎙️ Ninasikiliza ({lang})... bonyeza tena kuacha.",
+    placeholderListening: "Ninasikiliza... ongea sasa",
+    checkSend: "Kagua ujumbe kisha bonyeza ↑ kutuma.",
+    noRecognition: "Kivinjari hiki hakiwezi kupokea sauti. Tumia Chrome, Edge au Safari, au andika ujumbe wako.",
+    noSynth: "Kivinjari hiki hakina uwezo wa kusoma kwa sauti.",
+    noVoice: "Kifaa hiki hakina sauti ya {lang}; sauti ya kawaida inatumika.",
+    langSet: "Lugha ya sauti: {lang}",
+    autoLabel: "Otomatiki",
+    liveListening: "Sauti hai: ninasikiliza ({lang})... bonyeza ◼ kuacha.",
+    liveThinking: "Sauti hai: MEHTA AI inafikiria...",
+    liveSpeaking: "Sauti hai: MEHTA AI inaongea... bonyeza ◼ kuacha.",
+    liveEnded: "Sauti hai imezimwa.",
+    autoReadOn: "Majibu yatasomwa kwa sauti kiotomatiki.",
+    autoReadOff: "Kusoma majibu kiotomatiki kumezimwa.",
+    listen: "Sikiliza", stop: "Simamisha",
+    listenAria: "Sikiliza jibu hili kwa sauti", stopAria: "Simamisha sauti",
+    thinking: "MEHTA AI inafikiria...",
+    micAria: "Ongea badala ya kuandika", micStopAria: "Acha kusikiliza",
+    sendAria: "Tuma ujumbe", liveAria: "Anza mazungumzo ya sauti hai", liveStopAria: "Zima sauti hai",
+    readAria: "Soma majibu kwa sauti", plusAria: "Chaguo zaidi",
+    menuNew: "Mazungumzo mapya", menuAutoRead: "Soma majibu kwa sauti kiotomatiki", menuLang: "Lugha ya sauti",
+    inputAria: "Andika ujumbe",
+    micStartFailed: "Imeshindikana kuwasha maiki. Jaribu tena.",
+    "not-allowed": "Ruhusa ya maiki imekataliwa. Ruhusu maiki kwenye mipangilio ya kivinjari.",
+    "no-speech": "Sikusikia sauti yoyote. Bonyeza maiki ujaribu tena.",
+    "audio-capture": "Maiki haijapatikana kwenye kifaa hiki.",
+    network: "Tatizo la mtandao wakati wa kutambua sauti. Jaribu tena.",
+    "language-not-supported": "Kivinjari hiki hakitambui {lang} kwa sauti. Chagua lugha nyingine.",
+    recognitionFailed: "Imeshindikana kutambua sauti. Jaribu tena."
+  },
+  en: {
+    listening: "🎙️ Listening ({lang})... tap again to stop.",
+    placeholderListening: "Listening... speak now",
+    checkSend: "Check your message, then tap ↑ to send.",
+    noRecognition: "This browser can't take voice input. Try Chrome, Edge or Safari, or type your message.",
+    noSynth: "This browser can't read text aloud.",
+    noVoice: "No {lang} voice is installed on this device, so the default voice is used.",
+    langSet: "Voice language: {lang}",
+    autoLabel: "Auto",
+    liveListening: "Live voice: listening ({lang})... tap ◼ to stop.",
+    liveThinking: "Live voice: MEHTA AI is thinking...",
+    liveSpeaking: "Live voice: MEHTA AI is speaking... tap ◼ to stop.",
+    liveEnded: "Live voice ended.",
+    autoReadOn: "Replies will be read aloud automatically.",
+    autoReadOff: "Automatic read-aloud is off.",
+    listen: "Listen", stop: "Stop",
+    listenAria: "Listen to this reply", stopAria: "Stop reading aloud",
+    thinking: "MEHTA AI is thinking...",
+    micAria: "Speak instead of typing", micStopAria: "Stop listening",
+    sendAria: "Send message", liveAria: "Start live voice mode", liveStopAria: "End live voice mode",
+    readAria: "Read replies aloud", plusAria: "More options",
+    menuNew: "New chat", menuAutoRead: "Read replies aloud automatically", menuLang: "Voice language",
+    inputAria: "Message MEHTA AI",
+    micStartFailed: "Couldn't start the microphone. Please try again.",
+    "not-allowed": "Microphone permission was blocked. Allow the microphone in your browser settings.",
+    "no-speech": "I didn't hear anything. Tap the microphone and try again.",
+    "audio-capture": "No microphone was found on this device.",
+    network: "A network problem stopped speech recognition. Please try again.",
+    "language-not-supported": "This browser can't recognise {lang} speech. Choose another language.",
+    recognitionFailed: "Speech recognition failed. Please try again."
+  }
+};
+STRINGS.sw["service-not-allowed"] = STRINGS.sw["not-allowed"];
+STRINGS.en["service-not-allowed"] = STRINGS.en["not-allowed"];
+function t(key, vars = {}) {
+  const text = STRINGS[uiLang()][key] ?? STRINGS.en[key] ?? key;
+  return text.replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? "");
+}
+
+/* ---------- Status line ---------- */
 let statusTimer;
 function showStatus(text, sticky = false) {
   clearTimeout(statusTimer);
   voiceStatus.textContent = text;
   voiceStatus.classList.remove("hidden");
   footNote.classList.add("hidden");
-  if (!sticky) statusTimer = setTimeout(hideStatus, 4500);
+  if (!sticky) statusTimer = setTimeout(hideStatus, 5000);
 }
 function hideStatus() {
   clearTimeout(statusTimer);
@@ -49,37 +197,208 @@ function hideStatus() {
   footNote.classList.remove("hidden");
 }
 
-/* ---------- Text to speech (speaker button) ---------- */
-const synth = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window ? window.speechSynthesis : null;
-let voices = [];
-function loadVoices() {
-  try { voices = synth ? synth.getVoices() : []; } catch { voices = []; }
+/* =====================================================================
+   Language detection (for replies and for "Auto")
+   ===================================================================== */
+const SCRIPTS = [
+  ["gu", /[઀-૿]/g], ["deva", /[ऀ-ॿ]/g], ["bn", /[ঀ-৿]/g],
+  ["pa", /[਀-੿]/g], ["or", /[଀-୿]/g], ["ta", /[஀-௿]/g],
+  ["te", /[ఀ-౿]/g], ["kn", /[ಀ-೿]/g], ["ml", /[ഀ-ൿ]/g],
+  ["si", /[඀-෿]/g], ["th", /[฀-๿]/g], ["lo", /[຀-໿]/g],
+  ["my", /[က-႟]/g], ["ka", /[Ⴀ-ჿ]/g], ["am", /[ሀ-᎟]/g],
+  ["km", /[ក-៿]/g], ["ko", /[ᄀ-ᇿ㄰-㆏가-힯]/g],
+  ["kana", /[぀-ヿ]/g], ["han", /[㐀-䶿一-鿿]/g],
+  ["arab", /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/g], ["he", /[֐-׿]/g],
+  ["el", /[Ͱ-Ͽ]/g], ["cyrl", /[Ѐ-ӿ]/g], ["hy", /[԰-֏]/g],
+  ["latn", /[A-Za-zÀ-ɏḀ-ỿ]/g]
+];
+const WORDS = {
+  sw: "na ya wa kwa ni za la katika hii huu hiyo kama lakini sana habari karibu asante mimi wewe yako yangu kuwa kwamba pia au hapa nini je ndiyo hapana tafadhali samahani jibu jaribu tena unaweza nina ninaweza kuhusu baada kabla kila wakati vizuri sasa hivyo ili bila hata zaidi watu kitu mtu leo",
+  en: "the and is are you to of in that it for with this can what your be on as have will not or from an by do how my me we they hello thanks yes please would there",
+  fr: "le les des est et un une je vous nous pour pas que qui dans sur avec ce cette sont au aux du mais très bonjour merci oui il elle être avoir",
+  es: "el los las es y un una yo usted para por que qué en con no muy hola gracias está como pero del al su sus también puedes",
+  pt: "o os é e um uma eu você para por que em com não muito olá obrigado obrigada está como mas do da dos das também",
+  de: "der die das ist und ein eine ich sie wir für nicht mit auf zu den dem sehr hallo danke ja auch kann",
+  it: "il lo gli è e un una io tu per che non con sono ciao grazie molto della anche questo",
+  nl: "de het een is en ik je niet van voor met dat zijn op hallo dank ook",
+  id: "yang dan di ini itu saya anda tidak dengan untuk ada ke dari apa bisa terima kasih adalah",
+  tr: "ve bir bu ben sen için değil ile ne çok merhaba evet nasıl teşekkür",
+  vi: "và là của có không tôi bạn được này một những cho với xin chào cảm ơn",
+  pl: "w nie się jest to na że z do jak dla czy tak dzień dobry dziękuję"
+};
+const WORD_SETS = Object.fromEntries(Object.entries(WORDS).map(([lang, list]) => [lang, new Set(list.split(/\s+/))]));
+
+/** Returns { lang, confident } where lang is a base language code (e.g. "sw", "hi") or null. */
+function detectLang(text) {
+  const sample = String(text || "").slice(0, 3000);
+  const counts = SCRIPTS.map(([name, re]) => [name, (sample.match(re) || []).length]);
+  counts.sort((a, b) => b[1] - a[1]);
+  const [script, count] = counts[0];
+  if (!count) return { lang: null, confident: false };
+  const preferred = voicePref !== "auto" ? baseOf(voicePref) : conversationLang;
+  const prefer = (options, fallback) => (options.includes(preferred) ? preferred : fallback);
+
+  switch (script) {
+    case "deva": return { lang: prefer(["mr", "ne", "sa", "kok"], "hi"), confident: true };
+    case "bn": return { lang: prefer(["as"], "bn"), confident: true };
+    case "arab": {
+      if (["ur", "fa", "ps", "sd", "ku"].includes(preferred)) return { lang: preferred, confident: true };
+      if (/[ٹڈڑںےۓ]/.test(sample)) return { lang: "ur", confident: true };
+      if (/[پچژگ]/.test(sample) && !/[ةى]/.test(sample)) return { lang: "fa", confident: true };
+      return { lang: "ar", confident: true };
+    }
+    case "cyrl": {
+      if (["uk", "bg", "sr", "mk", "be", "kk", "ky", "mn", "tg"].includes(preferred)) return { lang: preferred, confident: true };
+      return { lang: /[іїєґ]/i.test(sample) ? "uk" : "ru", confident: true };
+    }
+    case "kana": return { lang: "ja", confident: true };
+    case "han": {
+      const kana = counts.find(([name]) => name === "kana")[1];
+      return { lang: kana ? "ja" : preferred === "ja" ? "ja" : "zh", confident: true };
+    }
+    case "latn": return detectLatin(sample, preferred);
+    default: return { lang: script, confident: true };
+  }
 }
-if (synth) {
-  loadVoices();
-  if (typeof synth.addEventListener === "function") synth.addEventListener("voiceschanged", loadVoices);
-  else synth.onvoiceschanged = loadVoices;
+function detectLatin(text, preferred) {
+  const scores = Object.fromEntries(Object.keys(WORD_SETS).map(lang => [lang, 0]));
+  for (const word of text.toLowerCase().match(/[\p{L}']+/gu) || []) {
+    for (const lang in WORD_SETS) if (WORD_SETS[lang].has(word)) scores[lang]++;
+  }
+  const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+  const [best, bestScore] = ranked[0];
+  const second = ranked[1][1];
+  if (!bestScore) return { lang: preferred && !SCRIPT_LANGS.has(preferred) ? preferred : null, confident: false };
+  // A selected language that scores as well as the top guess wins the tie.
+  if (preferred && scores[preferred] === bestScore) return { lang: preferred, confident: true };
+  const confident = (bestScore >= 2 && bestScore >= second * 1.5) || (bestScore >= 1 && second === 0);
+  return { lang: best, confident };
+}
+const SCRIPT_LANGS = new Set(["hi", "mr", "ne", "gu", "bn", "pa", "or", "ta", "te", "kn", "ml", "si", "th", "lo", "my", "ka", "am", "km", "ko", "ja", "zh", "ar", "ur", "fa", "he", "el", "ru", "uk", "hy", "bg", "sr"]);
+
+// Chrome's built-in language detector, used only when it is already downloaded on the device.
+let builtInDetector = null;
+(async () => {
+  try {
+    if (!("LanguageDetector" in self)) return;
+    if ((await self.LanguageDetector.availability()) !== "available") return;
+    builtInDetector = await self.LanguageDetector.create();
+  } catch {
+    builtInDetector = null;
+  }
+})();
+
+/** Picks the language (a locale such as "hi-IN") to read a reply in. */
+async function replyLocale(text) {
+  const guess = detectLang(text);
+  let base = guess.confident ? guess.lang : null;
+  if (!base && builtInDetector) {
+    try {
+      const [top] = await builtInDetector.detect(String(text).slice(0, 2000));
+      if (top && top.confidence > 0.6 && top.detectedLanguage !== "und") base = baseOf(top.detectedLanguage);
+    } catch {}
+  }
+  base = base || guess.lang || conversationLang || (voicePref !== "auto" ? baseOf(voicePref) : baseOf(browserLocale));
+  return localeFor(base);
 }
 
-const SW_WORDS = new Set("na ya wa kwa ni za la katika hii huu hiyo kama lakini sana habari karibu asante mimi wewe yako yangu kuwa kwamba pia au hapa nini je ndiyo hapana tafadhali samahani jibu jaribu tena unaweza nina ninaweza kuhusu baada kabla kila wakati vizuri sasa hivyo ili bila hata zaidi".split(" "));
-const EN_WORDS = new Set("the and is are you to of in that it for with this can what your be on as have will not or from an by do how my me we they".split(" "));
-function detectLang(text) {
-  let sw = 0, en = 0;
-  for (const word of text.toLowerCase().match(/[a-z']+/g) || []) {
-    if (SW_WORDS.has(word)) sw++;
-    if (EN_WORDS.has(word)) en++;
+/* =====================================================================
+   Language selector
+   ===================================================================== */
+let voices = [];
+const synth = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window ? window.speechSynthesis : null;
+
+function buildLangOptions() {
+  const seen = new Set();
+  const make = code => {
+    const value = canonical(code);
+    const key = value.toLowerCase();
+    if (!isLocale(value) || seen.has(key)) return null;
+    seen.add(key);
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = optionLabel(value);
+    return option;
+  };
+  const group = (label, codes) => {
+    const el = document.createElement("optgroup");
+    el.label = label;
+    codes.map(make).filter(Boolean)
+      .sort((a, b) => (label === "Popular" ? 0 : a.textContent.localeCompare(b.textContent)))
+      .forEach(o => el.appendChild(o));
+    return el.children.length ? el : null;
+  };
+  const auto = document.createElement("option");
+  auto.value = "auto";
+  const deviceCodes = [...browserLocales, ...voices.map(v => normLocale(v.lang))];
+  const groups = [
+    group("Popular", FEATURED),
+    group("This browser / device", deviceCodes),
+    group("More languages", [...MORE, ...Object.values(DEFAULT_LOCALE)])
+  ];
+  langSelect.replaceChildren(auto, ...groups.filter(Boolean));
+  if (voicePref !== "auto" && !seen.has(canonical(voicePref).toLowerCase())) {
+    const extra = make(voicePref);
+    if (extra) langSelect.appendChild(extra);
   }
-  if (sw === en) return voiceLang;
-  return sw > en ? "sw" : "en";
+  langSelect.value = voicePref === "auto" ? "auto" : canonical(voicePref);
+  renderLang();
 }
-function pickVoice(code) {
-  const norm = v => (v.lang || "").replace("_", "-").toLowerCase();
-  const target = code.toLowerCase();
-  const prefix = target.split("-")[0];
-  return voices.find(v => norm(v) === target) || voices.find(v => norm(v).startsWith(prefix)) || null;
+
+function renderLang() {
+  const active = recognitionLocale();
+  const autoOption = langSelect.querySelector('option[value="auto"]');
+  if (autoOption) autoOption.textContent = `${t("autoLabel")} · ${displayName(active, active)}`;
+  menuLangValue.textContent = voicePref === "auto" ? `${t("autoLabel")} · ${langName(active)}` : langName(active);
+  document.querySelectorAll("[data-label]").forEach(el => { el.textContent = t(el.dataset.label); });
+  plusButton.setAttribute("aria-label", t("plusAria"));
+  plusButton.title = t("plusAria");
+  input.setAttribute("aria-label", t("inputAria"));
+  setListening(listening);
+  renderAutoRead();
+  updateActionButton();
+}
+
+langSelect.addEventListener("change", () => {
+  voicePref = langSelect.value === "auto" ? "auto" : langSelect.value;
+  save("mehta-voice-lang", voicePref);
+  if (voicePref !== "auto") conversationLang = baseOf(voicePref);
+  renderLang();
+  showStatus(t("langSet", { lang: voicePref === "auto" ? `${t("autoLabel")} (${langName(recognitionLocale())})` : langName(voicePref) }));
+});
+
+/* =====================================================================
+   Text to speech
+   ===================================================================== */
+function loadVoices() {
+  let next = [];
+  try { next = synth ? synth.getVoices() : []; } catch { next = []; }
+  const changed = next.length !== voices.length;
+  voices = next;
+  if (changed) buildLangOptions();
+}
+if (synth) {
+  try {
+    if (typeof synth.addEventListener === "function") synth.addEventListener("voiceschanged", loadVoices);
+    else synth.onvoiceschanged = loadVoices;
+  } catch {}
+}
+
+function pickVoice(locale) {
+  if (!voices.length) loadVoices();
+  const target = canonical(locale).toLowerCase();
+  const base = baseOf(locale);
+  const exact = voices.filter(v => canonical(v.lang).toLowerCase() === target);
+  const sameBase = voices.filter(v => baseOf(v.lang) === base);
+  const pool = exact.length ? exact : sameBase;
+  if (!pool.length) return null;
+  return pool.find(v => v.default)
+    || pool.find(v => /natural|neural|premium|enhanced|google/i.test(v.name))
+    || pool.find(v => v.localService)
+    || pool[0];
 }
 function cleanForSpeech(text) {
-  return text
+  return String(text)
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/https?:\/\/\S+/g, " ")
     .replace(/[*_#`>|~]+/g, " ")
@@ -87,8 +406,8 @@ function cleanForSpeech(text) {
     .trim();
 }
 // Long text is split into short chunks: some browsers (Chrome) stop speaking after ~15 seconds per utterance.
-function chunkText(text, max = 200) {
-  const parts = text.match(/[^.!?;:\n]+[.!?;:]*/g) || [text];
+function chunkText(text, max = 180) {
+  const parts = text.match(/[^.!?;:\n。！？।॥؟]+[.!?;:。！？।॥؟]*/g) || [text];
   const chunks = [];
   let current = "";
   for (let part of parts) {
@@ -118,9 +437,9 @@ function setSpeakerState(button, speaking) {
   if (!button) return;
   button.classList.toggle("speaking", speaking);
   button.setAttribute("aria-pressed", String(speaking));
-  button.setAttribute("aria-label", speaking ? "Simamisha sauti" : "Sikiliza jibu hili kwa sauti");
-  button.title = speaking ? "Simamisha sauti" : "Sikiliza kwa sauti";
-  button.querySelector(".speak-label").textContent = speaking ? "Simamisha" : "Sikiliza";
+  button.setAttribute("aria-label", speaking ? t("stopAria") : t("listenAria"));
+  button.title = speaking ? t("stopAria") : t("listenAria");
+  button.querySelector(".speak-label").textContent = speaking ? t("stop") : t("listen");
 }
 function stopSpeaking() {
   speakToken++;
@@ -128,44 +447,64 @@ function stopSpeaking() {
   setSpeakerState(speakingButton, false);
   speakingButton = null;
 }
-function speak(text, button) {
+
+/**
+ * Reads text aloud in the given locale. Calls onDone when it finishes on its own
+ * (not when it is stopped). Falls back to the device's default voice when needed.
+ */
+function speak(text, { locale, button, onDone } = {}) {
+  const done = () => { if (typeof onDone === "function") onDone(); };
   if (!synth) {
-    showStatus("Kivinjari hiki hakina uwezo wa kusoma kwa sauti. Jaribu Chrome, Edge au Safari.");
+    showStatus(t("noSynth"));
+    done();
     return;
   }
   const clean = cleanForSpeech(text);
-  if (!clean) return;
+  if (!clean) { done(); return; }
   stopSpeaking();
   const token = ++speakToken;
-  const code = LANGS[detectLang(clean)].code;
-  if (!voices.length) loadVoices();
-  const voice = pickVoice(code);
-  const chunks = chunkText(clean);
+  const lang = locale || localeFor(detectLang(clean).lang) || browserLocale;
+  const voice = pickVoice(lang);
+  if (!voice && voices.length) showStatus(t("noVoice", { lang: langName(lang) }));
   speakingButton = button || null;
   setSpeakerState(speakingButton, true);
-  if (!voice && code.startsWith("sw")) {
-    showStatus("Kifaa hiki hakina sauti ya Kiswahili; sauti iliyopo itatumika.");
-  }
+
   const finish = () => {
     if (token !== speakToken) return;
     setSpeakerState(speakingButton, false);
     speakingButton = null;
+    done();
   };
-  chunks.forEach((chunk, index) => {
-    const utterance = new SpeechSynthesisUtterance(chunk);
-    utterance.lang = code;
-    if (voice) utterance.voice = voice;
-    utterance.rate = 1;
-    if (index === chunks.length - 1) utterance.onend = finish;
-    utterance.onerror = event => {
-      if (event.error !== "interrupted" && event.error !== "canceled") finish();
-    };
-    try { synth.speak(utterance); } catch { finish(); }
-  });
+  let retried = false;
+  const run = (useLang, useVoice) => {
+    const chunks = chunkText(clean);
+    chunks.forEach((chunk, index) => {
+      const utterance = new SpeechSynthesisUtterance(chunk);
+      if (useLang) utterance.lang = useLang;
+      if (useVoice) utterance.voice = useVoice;
+      utterance.rate = 1;
+      if (index === chunks.length - 1) utterance.onend = finish;
+      utterance.onerror = event => {
+        if (token !== speakToken) return;
+        if (event.error === "interrupted" || event.error === "canceled") return;
+        // The requested language/voice isn't available: retry once with the device default.
+        if (!retried && ["language-unavailable", "voice-unavailable", "synthesis-unavailable", "synthesis-failed"].includes(event.error)) {
+          retried = true;
+          try { synth.cancel(); } catch {}
+          showStatus(t("noVoice", { lang: langName(lang) }));
+          run(null, null);
+          return;
+        }
+        finish();
+      };
+      try { synth.speak(utterance); } catch { finish(); }
+    });
+  };
+  run(lang, voice);
   // Some browsers start paused after a previous cancel.
   try { if (synth.paused) synth.resume(); } catch {}
 }
-window.addEventListener("pagehide", stopSpeaking);
+window.addEventListener("pagehide", () => { stopVoiceMode(false); stopSpeaking(); });
 
 function addSpeakerButton(row, text) {
   if (!synth || !text) return;
@@ -174,116 +513,275 @@ function addSpeakerButton(row, text) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "speak-button";
-  button.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg><span class="speak-label">Sikiliza</span>';
+  button.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg><span class="speak-label"></span>';
   setSpeakerState(button, false);
   button.addEventListener("click", () => {
-    if (speakingButton === button) stopSpeaking();
-    else speak(text, button);
+    const wasSpeaking = speakingButton === button;
+    if (voiceMode) stopVoiceMode();
+    if (wasSpeaking) stopSpeaking();
+    else speak(text, { locale: row.dataset.lang || undefined, button });
   });
   actions.appendChild(button);
 }
 
-/* ---------- Speech to text (microphone button) ---------- */
+/* =====================================================================
+   Speech to text (microphone) and live voice mode
+   ===================================================================== */
 const SpeechRecognitionImpl = window.SpeechRecognition || window.webkitSpeechRecognition || null;
-let recognition = null;
+const recognitionSupported = (() => {
+  if (!SpeechRecognitionImpl) return false;
+  try { new SpeechRecognitionImpl(); return true; } catch { return false; }
+})();
+let activeRec = null;      // the current recognition session; events from older sessions are ignored
 let listening = false;
+let listenMode = "dictate"; // "dictate" fills the box, "live" sends automatically
+let listenLocale = null;
 let baseText = "";
-let finalText = "";
 let lastInputWasVoice = false;
+let lastVoiceLocale = null;
 
-if (SpeechRecognitionImpl) {
+let voiceMode = false;
+let silentTurns = 0;
+
+if (!recognitionSupported) micButton.classList.add("unsupported");
+
+// iOS only lets a page speak after speech was started from a tap, so prime it on the first tap.
+let speechPrimed = false;
+function primeSpeech() {
+  if (speechPrimed || !synth) return;
+  speechPrimed = true;
   try {
-    recognition = new SpeechRecognitionImpl();
-    recognition.continuous = false;
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
-  } catch {
-    recognition = null;
-  }
-}
-if (!recognition) {
-  micButton.classList.add("unsupported");
-  micButton.title = "Kivinjari hiki hakiwezi kupokea sauti";
+    const utterance = new SpeechSynthesisUtterance(" ");
+    utterance.volume = 0;
+    synth.speak(utterance);
+  } catch {}
 }
 
 function setListening(state) {
   listening = state;
-  micButton.classList.toggle("listening", state);
-  micButton.setAttribute("aria-pressed", String(state));
-  micButton.setAttribute("aria-label", state ? "Acha kusikiliza" : "Ongea badala ya kuandika");
-  input.placeholder = state
-    ? (voiceLang === "sw" ? "Ninasikiliza... ongea sasa" : "Listening... speak now")
-    : "Message MEHTA AI...";
+  const dictating = state && listenMode === "dictate";
+  micButton.classList.toggle("listening", dictating);
+  micButton.setAttribute("aria-pressed", String(dictating));
+  const micLabel = !recognitionSupported ? t("noRecognition") : dictating ? t("micStopAria") : t("micAria");
+  micButton.setAttribute("aria-label", micLabel);
+  micButton.title = micLabel;
+  input.placeholder = state ? t("placeholderListening") : "Message MEHTA AI...";
 }
 function resizeInput() {
   input.style.height = "auto";
   input.style.height = `${Math.min(input.scrollHeight, 150)}px`;
 }
 
-if (recognition) {
-  recognition.onresult = event => {
+function startListening(mode) {
+  if (!recognitionSupported) return false;
+  let rec;
+  try {
+    rec = new SpeechRecognitionImpl();
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+  } catch {
+    showStatus(t("noRecognition"));
+    return false;
+  }
+  const session = { finalText: "", interimText: "", error: null };
+  const locale = recognitionLocale();
+  listenMode = mode;
+  listenLocale = locale;
+  baseText = mode === "dictate" ? input.value.trim() : "";
+
+  rec.onresult = event => {
+    if (rec !== activeRec) return;
     let interim = "";
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const transcript = event.results[i][0].transcript;
-      if (event.results[i].isFinal) finalText += transcript;
+      if (event.results[i].isFinal) session.finalText += transcript;
       else interim += transcript;
     }
-    const spoken = (finalText + interim).trim();
+    session.interimText = interim;
+    const spoken = (session.finalText + interim).trim();
     input.value = [baseText, spoken].filter(Boolean).join(" ");
     resizeInput();
+    updateActionButton();
   };
-  recognition.onerror = event => {
-    const messages = {
-      "not-allowed": "Ruhusa ya maiki imekataliwa. Ruhusu maiki kwenye mipangilio ya kivinjari.",
-      "service-not-allowed": "Ruhusa ya maiki imekataliwa. Ruhusu maiki kwenye mipangilio ya kivinjari.",
-      "no-speech": "Sikusikia sauti yoyote. Bonyeza maiki ujaribu tena.",
-      "audio-capture": "Maiki haijapatikana kwenye kifaa hiki.",
-      "network": "Tatizo la mtandao wakati wa kutambua sauti. Jaribu tena.",
-      "language-not-supported": "Lugha hii haitumiki kwenye kivinjari hiki. Badilisha lugha ya sauti."
-    };
-    delete voiceStatus.dataset.listening;
-    if (event.error !== "aborted") showStatus(messages[event.error] || "Imeshindikana kutambua sauti. Jaribu tena.");
+  rec.onerror = event => {
+    if (rec !== activeRec) return;
+    session.error = event.error;
+    if (event.error === "aborted") return;
+    if (event.error === "no-speech" && mode === "live") return; // handled in onend
+    if (voiceMode) stopVoiceMode(false);
+    showStatus(t(STRINGS.en[event.error] ? event.error : "recognitionFailed", { lang: langName(locale) }));
   };
-  recognition.onend = () => {
-    const gotSpeech = Boolean(finalText.trim());
+  rec.onend = () => {
+    if (rec !== activeRec) return;
+    activeRec = null;
     setListening(false);
-    if (gotSpeech) {
+    // Safari sometimes ends without marking the last result final.
+    const spoken = (session.finalText || session.interimText).trim();
+    const error = session.error;
+
+    if (mode === "live") {
+      if (!voiceMode) return;
+      if (spoken) {
+        silentTurns = 0;
+        sendMessage(spoken, { spoken: true, locale });
+      } else if (!error || error === "no-speech") {
+        silentTurns++;
+        if (silentTurns >= 2) stopVoiceMode();
+        else startListening("live");
+      }
+      return;
+    }
+
+    if (spoken) {
+      input.value = [baseText, spoken].filter(Boolean).join(" ");
+      resizeInput();
       lastInputWasVoice = true;
-      showStatus(voiceLang === "sw" ? "Kagua ujumbe kisha bonyeza ↑ kutuma." : "Check your message, then tap ↑ to send.");
-    } else if (voiceStatus.dataset.listening) {
+      lastVoiceLocale = locale;
+      showStatus(t("checkSend"));
+    } else if (!error) {
       hideStatus();
     }
-    delete voiceStatus.dataset.listening;
+    updateActionButton();
     input.focus();
   };
+
+  activeRec = rec;
+  try {
+    rec.lang = locale;
+    rec.start();
+  } catch {
+    activeRec = null;
+    showStatus(t("micStartFailed"));
+    return false;
+  }
+  setListening(true);
+  showStatus(t(mode === "live" ? "liveListening" : "listening", { lang: langName(locale) }), true);
+  return true;
+}
+function stopListening() {
+  if (activeRec) { try { activeRec.stop(); } catch {} }
+}
+function abortListening() {
+  const rec = activeRec;
+  activeRec = null;
+  if (rec) { try { rec.abort(); } catch {} }
+  if (listening) setListening(false);
 }
 
 micButton.addEventListener("click", () => {
-  if (!recognition) {
-    showStatus("Kivinjari hiki hakiwezi kupokea sauti. Tumia Chrome, Edge au Safari, au andika ujumbe wako.");
+  if (!recognitionSupported) {
+    showStatus(t("noRecognition"));
     return;
   }
-  if (listening) {
-    try { recognition.stop(); } catch {}
+  if (listening && listenMode === "dictate") {
+    stopListening();
     return;
   }
+  if (voiceMode) stopVoiceMode(false);
+  abortListening();
   stopSpeaking();
-  baseText = input.value.trim();
-  finalText = "";
-  recognition.lang = LANGS[voiceLang].code;
-  try {
-    recognition.start();
-    setListening(true);
-    voiceStatus.dataset.listening = "1";
-    showStatus(voiceLang === "sw" ? "🎙️ Ninasikiliza (Kiswahili)... bonyeza tena kuacha." : "🎙️ Listening (English)... tap again to stop.", true);
-  } catch {
-    setListening(false);
-    showStatus("Imeshindikana kuwasha maiki. Jaribu tena.");
+  primeSpeech();
+  startListening("dictate");
+});
+
+function startVoiceMode() {
+  if (!recognitionSupported) {
+    // No speech recognition: the button reads the latest reply aloud, or toggles automatic read-aloud.
+    if (!synth) { showStatus(t("noRecognition")); return; }
+    if (speakingButton) { stopSpeaking(); return; }
+    const lastReply = [...chatArea.querySelectorAll(".message.assistant .speak-button")].pop();
+    if (lastReply) lastReply.click();
+    else setAutoRead(!autoRead);
+    return;
+  }
+  abortListening();
+  stopSpeaking();
+  primeSpeech();
+  voiceMode = true;
+  silentTurns = 0;
+  input.value = "";
+  resizeInput();
+  updateActionButton();
+  if (!startListening("live")) stopVoiceMode(false);
+}
+function stopVoiceMode(announce = true) {
+  if (!voiceMode) return;
+  voiceMode = false;
+  if (listenMode === "live") abortListening();
+  stopSpeaking();
+  if (announce) showStatus(t("liveEnded"));
+  else hideStatus();
+  updateActionButton();
+}
+
+/* ---------- Right-hand button: live voice / send / stop ---------- */
+const ACTION_ICONS = { live: "liveAria", send: "sendAria", stop: "liveStopAria", read: "readAria" };
+function updateActionButton() {
+  const hasText = Boolean(input.value.trim());
+  const state = voiceMode ? "stop" : hasText ? "send" : recognitionSupported ? "live" : "read";
+  actionButton.dataset.state = state;
+  actionButton.classList.toggle("active", voiceMode);
+  const label = t(ACTION_ICONS[state]);
+  actionButton.setAttribute("aria-label", label);
+  actionButton.title = label;
+  actionButton.disabled = state === "send" && pending;
+  if (state === "read" && !synth) actionButton.classList.add("unsupported");
+}
+actionButton.addEventListener("click", () => {
+  const state = actionButton.dataset.state;
+  if (state === "stop") stopVoiceMode();
+  else if (state === "send") form.requestSubmit ? form.requestSubmit() : sendFromInput();
+  else startVoiceMode();
+});
+
+/* ---------- Automatic read-aloud ---------- */
+function renderAutoRead() {
+  const item = plusMenu.querySelector('[data-action="autoread"]');
+  item.setAttribute("aria-checked", String(autoRead));
+  item.hidden = !synth;
+}
+function setAutoRead(value) {
+  autoRead = value;
+  save("mehta-auto-read", autoRead ? "1" : "0");
+  renderAutoRead();
+  showStatus(autoRead ? t("autoReadOn") : t("autoReadOff"));
+}
+
+/* ---------- "+" menu ---------- */
+function toggleMenu(open = plusMenu.classList.contains("hidden")) {
+  plusMenu.classList.toggle("hidden", !open);
+  plusButton.setAttribute("aria-expanded", String(open));
+  if (open) plusMenu.querySelector("button:not([hidden])")?.focus();
+}
+plusButton.addEventListener("click", () => toggleMenu());
+document.addEventListener("click", event => {
+  if (!plusMenu.classList.contains("hidden") && !event.target.closest(".plus-wrap")) toggleMenu(false);
+});
+plusMenu.addEventListener("keydown", event => {
+  if (event.key === "Escape") { toggleMenu(false); plusButton.focus(); }
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const items = [...plusMenu.querySelectorAll("button:not([hidden])")];
+    const next = items.indexOf(document.activeElement) + (event.key === "ArrowDown" ? 1 : -1);
+    items[(next + items.length) % items.length]?.focus();
   }
 });
-renderLang();
+plusMenu.addEventListener("click", event => {
+  const item = event.target.closest("button[data-action]");
+  if (!item) return;
+  toggleMenu(false);
+  if (item.dataset.action === "new") resetChat();
+  if (item.dataset.action === "autoread") setAutoRead(!autoRead);
+  if (item.dataset.action === "lang") {
+    langSelect.focus();
+    try { langSelect.showPicker(); } catch {}
+  }
+});
 
-/* ---------- Chat ---------- */
+/* =====================================================================
+   Chat
+   ===================================================================== */
 function showChat() {
   welcome.classList.add("hidden");
   chatArea.classList.remove("hidden");
@@ -299,6 +797,7 @@ function addMessage(role, content) {
   body.className = "msg-body";
   const bubble = document.createElement("div");
   bubble.className = "bubble";
+  bubble.dir = "auto";
   bubble.textContent = content;
   body.appendChild(bubble);
   if (role === "assistant") {
@@ -311,28 +810,46 @@ function addMessage(role, content) {
   window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
   return bubble;
 }
-async function sendMessage(message) {
+
+async function sendMessage(message, { spoken = false, locale = null } = {}) {
   const clean = message.trim();
-  if (!clean) return;
-  if (listening && recognition) { finalText = ""; delete voiceStatus.dataset.listening; try { recognition.abort(); } catch {} }
-  const readAloud = lastInputWasVoice;
+  if (!clean || pending) return;
+  if (listening) abortListening();
+  const readAloud = spoken || autoRead || voiceMode;
   lastInputWasVoice = false;
-  hideStatus();
+  if (!voiceMode) hideStatus();
   stopSpeaking();
-  addMessage("user", clean);
+  if (readAloud) primeSpeech();
+
+  // Follow the language the user is writing or speaking in ("Auto").
+  const guess = detectLang(clean);
+  if (spoken && locale) conversationLang = baseOf(locale);
+  else if (guess.confident && guess.lang) conversationLang = guess.lang;
+  renderLang();
+
+  const userBubble = addMessage("user", clean);
+  if (guess.confident && guess.lang) userBubble.lang = guess.lang;
   history.push({ role: "user", content: clean });
   input.value = "";
   input.style.height = "auto";
-  sendButton.disabled = true;
-  const replyBubble = addMessage("assistant", "MEHTA AI inafikiria...");
+  pending = true;
+  updateActionButton();
+  if (voiceMode) showStatus(t("liveThinking"), true);
+
+  const replyBubble = addMessage("assistant", t("thinking"));
   replyBubble.classList.add("typing");
   const replyRow = replyBubble.closest(".message");
   let replyText = "";
   try {
+    const payload = { message: clean, history: history.slice(0, -1) };
+    if (spoken) {
+      payload.input = "voice";
+      if (locale) payload.lang = locale;
+    }
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: clean, history: history.slice(0, -1) })
+      body: JSON.stringify(payload)
     });
     const raw = await response.text();
     let data = {};
@@ -345,51 +862,91 @@ async function sendMessage(message) {
       throw new Error(data.error || `Seva haikujibu ipasavyo (HTTP ${response.status}). Tafadhali jaribu tena.`);
     }
     if (!data.reply) throw new Error("Samahani, sijapata jibu. Jaribu tena.");
-    replyBubble.textContent = data.reply;
     replyText = data.reply;
     history.push({ role: "assistant", content: data.reply });
   } catch (error) {
     replyText = error.message || "Kumetokea hitilafu. Jaribu tena.";
-    replyBubble.textContent = replyText;
-  } finally {
-    replyBubble.classList.remove("typing");
-    sendButton.disabled = false;
-    addSpeakerButton(replyRow, replyText);
-    // When the question was spoken, read the answer aloud automatically.
-    if (readAloud && replyText) speak(replyText, replyRow.querySelector(".speak-button"));
-    input.focus();
   }
+
+  replyBubble.textContent = replyText;
+  replyBubble.classList.remove("typing");
+  let speakLocale = null;
+  try { speakLocale = await replyLocale(replyText); } catch {}
+  if (speakLocale) {
+    replyRow.dataset.lang = speakLocale;
+    replyBubble.lang = speakLocale;
+  }
+  pending = false;
+  addSpeakerButton(replyRow, replyText);
+  updateActionButton();
+
+  const continueLive = () => {
+    if (voiceMode) setTimeout(() => { if (voiceMode && !listening) startListening("live"); }, 250);
+  };
+  if (readAloud && replyText && synth) {
+    if (voiceMode) showStatus(t("liveSpeaking"), true);
+    speak(replyText, { locale: speakLocale, button: replyRow.querySelector(".speak-button"), onDone: continueLive });
+  } else {
+    continueLive();
+  }
+  if (!voiceMode) input.focus();
+}
+
+function sendFromInput() {
+  const spoken = lastInputWasVoice;
+  sendMessage(input.value, { spoken, locale: spoken ? lastVoiceLocale : null });
 }
 form.addEventListener("submit", event => {
   event.preventDefault();
-  sendMessage(input.value);
+  sendFromInput();
+});
+input.addEventListener("keydown", event => {
+  // Enter sends on devices with a keyboard; Shift+Enter adds a new line. IME composition is left alone.
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) return;
+  event.preventDefault();
+  sendFromInput();
 });
 input.addEventListener("input", () => {
   // Typing by hand means the reply should not be read aloud automatically.
   if (!listening) lastInputWasVoice = false;
+  if (voiceMode) stopVoiceMode(false);
   resizeInput();
+  updateActionButton();
 });
 document.querySelectorAll("[data-prompt]").forEach(button => {
   button.addEventListener("click", () => {
     input.value = button.dataset.prompt;
     lastInputWasVoice = false;
+    resizeInput();
+    updateActionButton();
     input.focus();
   });
 });
 document.getElementById("newChat").addEventListener("click", resetChat);
 document.getElementById("mobileNewChat").addEventListener("click", resetChat);
 function resetChat() {
+  stopVoiceMode(false);
   stopSpeaking();
-  if (listening && recognition) { finalText = ""; delete voiceStatus.dataset.listening; try { recognition.abort(); } catch {} }
+  abortListening();
   history.length = 0;
   chatArea.replaceChildren();
   chatArea.classList.add("hidden");
   welcome.classList.remove("hidden");
   input.value = "";
+  resizeInput();
   lastInputWasVoice = false;
+  if (voicePref === "auto") conversationLang = null;
   hideStatus();
+  renderLang();
   input.focus();
 }
+
+/* ---------- Start ---------- */
+if (synth) {
+  try { voices = synth.getVoices(); } catch { voices = []; }
+}
+buildLangOptions();
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }

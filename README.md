@@ -40,3 +40,10 @@ Do not paste the API key into chat, `app.js`, `index.html`, or any public reposi
 ## Troubleshooting
 - If the model name is unavailable, set `OPENAI_MODEL` to a model shown as available in your OpenAI API account.
 - If the server says the API key is missing, add it to the host's private Secrets, then restart/redeploy.
+
+## Voice and languages
+- The chat bar has a `+` menu (new chat, automatic read-aloud, voice language), the message box, a microphone button for dictation, and a live voice button that switches to ↑ send when there is text.
+- Live voice mode listens, sends what you say, reads the reply aloud and listens again until you tap ◼ (or stay silent twice).
+- The voice language selector in the top bar offers Auto (follows the language you write or speak, falling back to the browser language), Kiswahili, English, Hindi, Gujarati, French, Arabic, Spanish, the browser's and device's own languages, and many more.
+- Every reply has a Listen button. The reply's language is detected (by script, common words, and Chrome's built-in detector when available) and a matching device voice is used; if none is installed, the default voice is used and a short notice appears.
+- Everything uses the browser's Web Speech API. Browsers without it still work for typing; the voice buttons show a short explanation instead.

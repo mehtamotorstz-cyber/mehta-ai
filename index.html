@@ -28,7 +28,10 @@
       <header class="topbar">
         <button class="mobile-brand" id="mobileNewChat">MEHTA <b>AI</b></button>
         <div class="topbar-right">
-          <button type="button" class="lang-toggle" id="langToggle" aria-label="Badilisha lugha ya sauti">🎙️ <span id="langLabel">Kiswahili</span></button>
+          <label class="lang-select" title="Voice language / Lugha ya sauti">
+            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20z"/></svg>
+            <select id="langSelect" aria-label="Voice language / Lugha ya sauti"><option value="auto">Auto</option></select>
+          </label>
           <span class="preview-pill"><i></i> Early preview</span>
         </div>
       </header>
@@ -49,11 +52,25 @@
       <section class="chat-area hidden" id="chatArea" aria-live="polite"></section>
 
       <form class="composer" id="chatForm">
-        <textarea id="messageInput" rows="1" maxlength="8000" placeholder="Message MEHTA AI..." aria-label="Andika ujumbe"></textarea>
-        <button id="micButton" class="mic-button" type="button" aria-label="Ongea badala ya kuandika" title="Ongea badala ya kuandika">
+        <div class="plus-wrap">
+          <button id="plusButton" class="icon-button plus-button" type="button" aria-label="More options" aria-haspopup="menu" aria-expanded="false" aria-controls="plusMenu" title="More options">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+          </button>
+          <div class="plus-menu hidden" id="plusMenu" role="menu">
+            <button type="button" role="menuitem" data-action="new"><span aria-hidden="true">✏️</span><span data-label="menuNew">New chat</span></button>
+            <button type="button" role="menuitemcheckbox" aria-checked="false" data-action="autoread"><span aria-hidden="true">🔊</span><span data-label="menuAutoRead">Read replies aloud automatically</span><i class="check" aria-hidden="true">✓</i></button>
+            <button type="button" role="menuitem" data-action="lang"><span aria-hidden="true">🌍</span><span data-label="menuLang">Voice language</span><small id="menuLangValue"></small></button>
+          </div>
+        </div>
+        <textarea id="messageInput" rows="1" maxlength="8000" dir="auto" placeholder="Message MEHTA AI..." aria-label="Message MEHTA AI"></textarea>
+        <button id="micButton" class="icon-button mic-button" type="button" aria-label="Speak instead of typing" title="Speak instead of typing" aria-pressed="false">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg>
         </button>
-        <button id="sendButton" class="send-button" type="submit" aria-label="Tuma ujumbe">↑</button>
+        <button id="actionButton" class="action-button" type="button" data-state="live" aria-label="Start live voice mode" title="Live voice mode">
+          <svg class="icon-live" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4"/><path d="M8 6v12"/><path d="M12 3v18"/><path d="M16 7v10"/><path d="M20 10v4"/></svg>
+          <svg class="icon-send" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+          <svg class="icon-stop" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>
+        </button>
         <div class="composer-foot"><span class="voice-status hidden" id="voiceStatus" role="status" aria-live="polite"></span><span id="footNote">MEHTA AI can make mistakes. Check important information.</span></div>
       </form>
       <footer class="mobile-footer">MEHTA AI · One World. One Intelligence.</footer>
