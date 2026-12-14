@@ -1027,6 +1027,14 @@ function addMessage(role, content, { scroll = true } = {}) {
   return bubble;
 }
 
+// The user's current local date, time and timezone, so MEHTA AI can answer "what time / day / date is it?".
+function clientClock() {
+  const now = new Date();
+  let timeZone = "";
+  try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch {}
+  return { now: now.toISOString(), timeZone, offsetMinutes: -now.getTimezoneOffset() };
+}
+
 async function sendMessage(message, { spoken = false, locale = null } = {}) {
   const clean = message.trim();
   if (!clean || pending) return;
@@ -1068,7 +1076,7 @@ async function sendMessage(message, { spoken = false, locale = null } = {}) {
   let replyText = "";
   let replied = false;
   try {
-    const payload = { message: clean, history: earlier };
+    const payload = { message: clean, history: earlier, clock: clientClock() };
     if (spoken) {
       payload.input = "voice";
       if (locale) payload.lang = locale;
