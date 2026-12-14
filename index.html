@@ -27,7 +27,10 @@
     <main class="main">
       <header class="topbar">
         <button class="mobile-brand" id="mobileNewChat">MEHTA <b>AI</b></button>
-        <span class="preview-pill"><i></i> Early preview</span>
+        <div class="topbar-right">
+          <button type="button" class="lang-toggle" id="langToggle" aria-label="Badilisha lugha ya sauti">🎙️ <span id="langLabel">Kiswahili</span></button>
+          <span class="preview-pill"><i></i> Early preview</span>
+        </div>
       </header>
 
       <section class="welcome" id="welcome">
@@ -47,8 +50,11 @@
 
       <form class="composer" id="chatForm">
         <textarea id="messageInput" rows="1" maxlength="8000" placeholder="Message MEHTA AI..." aria-label="Andika ujumbe"></textarea>
-        <button id="sendButton" type="submit" aria-label="Tuma ujumbe">↑</button>
-        <div class="composer-foot">MEHTA AI can make mistakes. Check important information.</div>
+        <button id="micButton" class="mic-button" type="button" aria-label="Ongea badala ya kuandika" title="Ongea badala ya kuandika">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/><path d="M8 21h8"/></svg>
+        </button>
+        <button id="sendButton" class="send-button" type="submit" aria-label="Tuma ujumbe">↑</button>
+        <div class="composer-foot"><span class="voice-status hidden" id="voiceStatus" role="status" aria-live="polite"></span><span id="footNote">MEHTA AI can make mistakes. Check important information.</span></div>
       </form>
       <footer class="mobile-footer">MEHTA AI · One World. One Intelligence.</footer>
     </main>
