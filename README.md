@@ -18,12 +18,16 @@ This is an early responsive web-app/PWA starter. It includes a branded chat inte
 5. Run `npm start`.
 6. Open `http://localhost:3000`.
 
-## Deploying
-Deploy this folder to a Node.js host. In the host's private environment variables / Secrets, add:
-- `OPENAI_API_KEY` = your private API key
-- `OPENAI_MODEL` = a model name available to your API project (default in this starter is `gpt-6-luna`)
+## Deploying on Netlify
+The chat endpoint `/api/chat` runs as a Netlify Function (`netlify/functions/chat.mjs`). The Express `server.js` is only for running on other Node.js hosts; Netlify does not use it.
 
-Do not paste the API key into chat, `public/app.js`, `public/index.html`, or any public repository. Do not share screenshots that reveal the key.
+**No environment variable is required on Netlify.** Netlify AI Gateway supplies the OpenAI credentials to the function automatically, and usage is billed to your Netlify credits.
+
+Optional environment variables (Netlify: Project configuration > Environment variables):
+- `OPENAI_API_KEY` = your own OpenAI key, only if you want to bill your OpenAI account directly instead of Netlify credits. Once set, Netlify stops injecting its own OpenAI credentials.
+- `OPENAI_MODEL` = a different model name (default is `gpt-6-luna`).
+
+Do not paste the API key into chat, `app.js`, `index.html`, or any public repository. Do not share screenshots that reveal the key.
 
 ## Important first-release limitations
 - No user accounts or saved chat history yet.
