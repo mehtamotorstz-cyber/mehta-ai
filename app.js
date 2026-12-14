@@ -40,8 +40,17 @@ async function sendMessage(message) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message: clean, history: history.slice(0, -1) })
     });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Ombi halikufanikiwa.");
+    const raw = await response.text();
+    let data = {};
+    try {
+      data = raw ? JSON.parse(raw) : {};
+    } catch {
+      data = {};
+    }
+    if (!response.ok) {
+      throw new Error(data.error || `Seva haikujibu ipasavyo (HTTP ${response.status}). Tafadhali jaribu tena.`);
+    }
+    if (!data.reply) throw new Error("Samahani, sijapata jibu. Jaribu tena.");
     replyBubble.textContent = data.reply;
     history.push({ role: "assistant", content: data.reply });
   } catch (error) {
