@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="sw">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <meta name="description" content="MEHTA AI — One World. One Intelligence.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+  <title>MEHTA AI</title>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-mark">M</div>
+      <div class="brand-name">MEHTA <span>AI</span></div>
+      <p class="tagline">One World. One Intelligence.</p>
+      <button class="new-chat" id="newChat">＋ New chat</button>
+      <div class="side-label">YOUR SPACE</div>
+      <div class="side-note">Your conversations will appear here.</div>
+      <div class="sidebar-bottom">
+        <div class="founder">Created by <strong>Hitesh Mehta</strong></div>
+        <div class="version">MEHTA AI · Early preview</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="mobile-brand" id="mobileNewChat">MEHTA <b>AI</b></button>
+        <span class="preview-pill"><i></i> Early preview</span>
+      </header>
+
+      <section class="welcome" id="welcome">
+        <div class="hero-symbol">M</div>
+        <p class="eyebrow">WELCOME TO A NEW WAY OF THINKING</p>
+        <h1>One World.<br><span>One Intelligence.</span></h1>
+        <p class="intro">Karibu MEHTA AI. Uliza swali, tafuta wazo jipya, tafsiri lugha au pata msaada wa kazi zako.</p>
+        <div class="suggestions">
+          <button class="suggestion" data-prompt="Nisaidie kuandika barua ya kikazi kwa Kiingereza."><b>✍️</b><span><strong>Andika</strong><small>Barua na ujumbe wa kikazi</small></span></button>
+          <button class="suggestion" data-prompt="Tafsiri sentensi hii kutoka Kiswahili kwenda Kiingereza:"><b>🌍</b><span><strong>Tafsiri</strong><small>Lugha mbalimbali duniani</small></span></button>
+          <button class="suggestion" data-prompt="Nipe mawazo matatu ya kuboresha biashara yangu."><b>💡</b><span><strong>Biashara</strong><small>Mawazo na mipango ya biashara</small></span></button>
+          <button class="suggestion" data-prompt="Nielezee jambo hili kwa lugha rahisi:"><b>📘</b><span><strong>Jifunze</strong><small>Elewa mada kwa urahisi</small></span></button>
+        </div>
+      </section>
+
+      <section class="chat-area hidden" id="chatArea" aria-live="polite"></section>
+
+      <form class="composer" id="chatForm">
+        <textarea id="messageInput" rows="1" maxlength="8000" placeholder="Message MEHTA AI..." aria-label="Andika ujumbe"></textarea>
+        <button id="sendButton" type="submit" aria-label="Tuma ujumbe">↑</button>
+        <div class="composer-foot">MEHTA AI can make mistakes. Check important information.</div>
+      </form>
+      <footer class="mobile-footer">MEHTA AI · One World. One Intelligence.</footer>
+    </main>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>
