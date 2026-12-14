@@ -400,18 +400,115 @@ if (synth) {
   } catch {}
 }
 
+/* ---------- One preferred voice per language ----------
+   The first time a language is read aloud, the best matching voice is chosen and its id is saved in
+   localStorage (per base language, e.g. "sw", "hi", "en"). Every later reply in that language uses the
+   same voice, so it doesn't switch between voices or genders. If the saved voice is missing on this
+   device (or fails), a similar voice is used without forgetting the saved one, unless it is broken. */
+const VOICE_PREFS_KEY = "mehta-tts-voices";
+const failedVoices = new Set(); // voices that errored during this visit
+
+function voiceKey(voice) {
+  return `${voice.voiceURI || ""}|${voice.name || ""}|${canonical(voice.lang).toLowerCase()}`;
+}
+function loadVoicePrefs() {
+  try {
+    const prefs = JSON.parse(load(VOICE_PREFS_KEY) || "{}");
+    return prefs && typeof prefs === "object" && !Array.isArray(prefs) ? prefs : {};
+  } catch {
+    return {};
+  }
+}
+function saveVoicePref(base, voice) {
+  const prefs = loadVoicePrefs();
+  prefs[base] = { uri: voice.voiceURI || "", name: voice.name || "", lang: canonical(voice.lang) };
+  save(VOICE_PREFS_KEY, JSON.stringify(prefs));
+}
+function forgetVoicePref(base, voice) {
+  const prefs = loadVoicePrefs();
+  const pref = prefs[base];
+  if (!pref || (voice && findSavedVoice(pref, base) !== voice)) return;
+  delete prefs[base];
+  save(VOICE_PREFS_KEY, JSON.stringify(prefs));
+}
+function findSavedVoice(pref, base) {
+  if (!pref || typeof pref !== "object") return null;
+  const usable = voices.filter(v => baseOf(v.lang) === base);
+  const lang = String(pref.lang || "").toLowerCase();
+  return (pref.uri && usable.find(v => v.voiceURI === pref.uri))
+    || (pref.name && usable.find(v => v.name === pref.name && canonical(v.lang).toLowerCase() === lang))
+    || (pref.name && usable.find(v => v.name === pref.name))
+    || null;
+}
+// Voice names sometimes say which gender they are; used to keep a fallback close to the saved voice.
+function genderHint(name) {
+  const text = String(name || "");
+  if (/female|woman|\bwomen\b|\bgirl\b|frau|femme|mujer|mulher|kike/i.test(text)) return "f";
+  if (/\bmale\b|\bman\b|\bmen\b|\bboy\b|\bherr\b|homme|hombre|homem|kiume/i.test(text)) return "m";
+  return null;
+}
+function regionOf(code) {
+  const parts = canonical(code).split("-");
+  return parts.length > 1 ? parts[parts.length - 1].toUpperCase() : "";
+}
+/** Best voice for a locale, scored so the same device always gets the same answer. */
+function bestVoice(locale, { gender = null } = {}) {
+  const base = baseOf(locale);
+  const target = canonical(locale).toLowerCase();
+  const pool = voices.filter(v => baseOf(v.lang) === base && !failedVoices.has(voiceKey(v)));
+  if (!pool.length) return null;
+  const browserRegions = browserLocales.filter(l => baseOf(l) === base).map(regionOf);
+  const defaultRegion = regionOf(DEFAULT_LOCALE[base] || "");
+  const score = v => {
+    const region = regionOf(v.lang);
+    let s = 0;
+    if (canonical(v.lang).toLowerCase() === target) s += 8;
+    if (region && browserRegions.includes(region)) s += 4;
+    else if (region && region === defaultRegion) s += 2;
+    if (gender && genderHint(v.name) === gender) s += 3;
+    if (/natural|neural|premium|enhanced|google/i.test(v.name)) s += 2;
+    if (v.localService) s += 2;
+    if (v.default) s += 1;
+    return s;
+  };
+  return pool
+    .map(v => ({ v, s: score(v) }))
+    .sort((a, b) => b.s - a.s || String(a.v.name).localeCompare(String(b.v.name)) || String(a.v.voiceURI).localeCompare(String(b.v.voiceURI)))[0].v;
+}
+
+/** Returns the voice to read this locale with: the saved one for its language when possible. */
 function pickVoice(locale) {
   if (!voices.length) loadVoices();
-  const target = canonical(locale).toLowerCase();
+  if (!voices.length || !locale) return null;
   const base = baseOf(locale);
-  const exact = voices.filter(v => canonical(v.lang).toLowerCase() === target);
-  const sameBase = voices.filter(v => baseOf(v.lang) === base);
-  const pool = exact.length ? exact : sameBase;
-  if (!pool.length) return null;
-  return pool.find(v => v.default)
-    || pool.find(v => /natural|neural|premium|enhanced|google/i.test(v.name))
-    || pool.find(v => v.localService)
-    || pool[0];
+  const pref = loadVoicePrefs()[base];
+  const saved = findSavedVoice(pref, base);
+  // A region chosen in the voice-language menu (e.g. English (UK)) wins over a saved voice from another region.
+  const chosen = voicePref !== "auto" && baseOf(voicePref) === base ? canonical(voicePref).toLowerCase() : null;
+  const regionMismatch = saved && chosen && canonical(saved.lang).toLowerCase() !== chosen
+    && voices.some(v => canonical(v.lang).toLowerCase() === chosen && !failedVoices.has(voiceKey(v)));
+  if (saved && !failedVoices.has(voiceKey(saved)) && !regionMismatch) return saved;
+
+  const voice = bestVoice(chosen || locale, { gender: genderHint(pref && pref.name) });
+  // Keep the saved choice if it is only missing for now (e.g. an online voice while offline).
+  if (voice && (!pref || saved || regionMismatch)) saveVoicePref(base, voice);
+  return voice;
+}
+let voicesWaited = false; // only wait once: some browsers never list any voices
+function waitForVoices(ms = 1200) {
+  if (voices.length || !synth || voicesWaited) return Promise.resolve();
+  voicesWaited = true;
+  return new Promise(resolve => {
+    let timer = null;
+    const done = () => {
+      clearTimeout(timer);
+      try { synth.removeEventListener && synth.removeEventListener("voiceschanged", check); } catch {}
+      resolve();
+    };
+    const check = () => { loadVoices(); if (voices.length) done(); };
+    try { synth.addEventListener && synth.addEventListener("voiceschanged", check); } catch {}
+    timer = setTimeout(() => { loadVoices(); done(); }, ms);
+  });
 }
 function cleanForSpeech(text) {
   return String(text)
@@ -480,8 +577,7 @@ function speak(text, { locale, button, onDone } = {}) {
   stopSpeaking();
   const token = ++speakToken;
   const lang = locale || localeFor(detectLang(clean).lang) || browserLocale;
-  const voice = pickVoice(lang);
-  if (!voice && voices.length) showStatus(t("noVoice", { lang: langName(lang) }));
+  const base = baseOf(lang);
   speakingButton = button || null;
   setSpeakerState(speakingButton, true);
 
@@ -491,34 +587,54 @@ function speak(text, { locale, button, onDone } = {}) {
     speakingButton = null;
     done();
   };
-  let retried = false;
+  let runId = 0;
+  let attempts = 0;
   const run = (useLang, useVoice) => {
+    const id = ++runId;
     const chunks = chunkText(clean);
     chunks.forEach((chunk, index) => {
       const utterance = new SpeechSynthesisUtterance(chunk);
-      if (useLang) utterance.lang = useLang;
-      if (useVoice) utterance.voice = useVoice;
+      // Use the voice's own locale so engines that ignore .voice (some Android builds) still match it.
+      const utterLang = useVoice ? normLocale(useVoice.lang) || useLang : useLang;
+      if (utterLang) utterance.lang = utterLang;
+      if (useVoice) { try { utterance.voice = useVoice; } catch {} }
       utterance.rate = 1;
-      if (index === chunks.length - 1) utterance.onend = finish;
+      if (index === chunks.length - 1) utterance.onend = () => { if (id === runId) finish(); };
       utterance.onerror = event => {
-        if (token !== speakToken) return;
+        if (token !== speakToken || id !== runId) return;
         if (event.error === "interrupted" || event.error === "canceled") return;
-        // The requested language/voice isn't available: retry once with the device default.
-        if (!retried && ["language-unavailable", "voice-unavailable", "synthesis-unavailable", "synthesis-failed"].includes(event.error)) {
-          retried = true;
+        // The voice or language isn't usable: try another voice for the language, then the device default.
+        if (attempts < 3 && ["language-unavailable", "voice-unavailable", "synthesis-unavailable", "synthesis-failed"].includes(event.error)) {
+          attempts++;
           try { synth.cancel(); } catch {}
+          if (useVoice) {
+            failedVoices.add(voiceKey(useVoice));
+            forgetVoicePref(base, useVoice);
+            const next = pickVoice(lang);
+            if (next) { run(lang, next); return; }
+          }
           showStatus(t("noVoice", { lang: langName(lang) }));
-          run(null, null);
+          run(useLang && useVoice ? useLang : null, null);
           return;
         }
         finish();
       };
-      try { synth.speak(utterance); } catch { finish(); }
+      try { synth.speak(utterance); } catch { if (id === runId) finish(); }
     });
+    // Some browsers start paused after a previous cancel.
+    try { if (synth.paused) synth.resume(); } catch {}
   };
-  run(lang, voice);
-  // Some browsers start paused after a previous cancel.
-  try { if (synth.paused) synth.resume(); } catch {}
+  const start = () => {
+    if (token !== speakToken) return;
+    let voice = null;
+    try { voice = pickVoice(lang); } catch { voice = null; }
+    if (!voice && voices.length) showStatus(t("noVoice", { lang: langName(lang) }));
+    run(lang, voice);
+  };
+  // Chrome loads its voice list a moment after the page opens; wait briefly so the saved voice is used.
+  if (!voices.length) loadVoices();
+  if (voices.length) start();
+  else waitForVoices().then(start);
 }
 window.addEventListener("pagehide", () => { stopVoiceMode(false); stopSpeaking(); });
 
