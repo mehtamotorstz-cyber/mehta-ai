@@ -1,4 +1,4 @@
-const CACHE = "mehta-ai-preview-v3";
+const CACHE = "mehta-ai-preview-v4";
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(["/", "/styles.css", "/app.js", "/manifest.webmanifest"])));
 });
