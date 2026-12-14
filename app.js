@@ -10,8 +10,14 @@ const voiceStatus = document.getElementById("voiceStatus");
 const footNote = document.getElementById("footNote");
 const welcome = document.getElementById("welcome");
 const chatArea = document.getElementById("chatArea");
-const history = [];
+const threadList = document.getElementById("threadList");
+const sideNote = document.getElementById("sideNote");
+const sidebar = document.getElementById("sidebar");
+const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+const historyButton = document.getElementById("historyButton");
 let pending = false;
+// The saved conversation shown on screen (null = a new chat that has no messages yet).
+let activeThreadId = null;
 
 /* =====================================================================
    Languages
@@ -135,6 +141,9 @@ const STRINGS = {
     readAria: "Soma majibu kwa sauti", plusAria: "Chaguo zaidi",
     menuNew: "Mazungumzo mapya", menuAutoRead: "Soma majibu kwa sauti kiotomatiki", menuLang: "Lugha ya sauti",
     inputAria: "Andika ujumbe",
+    emptyHistory: "Mazungumzo yako yataonekana hapa. Yanahifadhiwa kwenye kivinjari hiki pekee.",
+    deleteChat: "Futa mazungumzo haya", confirmDelete: "Futa mazungumzo \"{title}\"?",
+    historyAria: "Mazungumzo yaliyopita", conversationsAria: "Mazungumzo yaliyohifadhiwa",
     micStartFailed: "Imeshindikana kuwasha maiki. Jaribu tena.",
     "not-allowed": "Ruhusa ya maiki imekataliwa. Ruhusu maiki kwenye mipangilio ya kivinjari.",
     "no-speech": "Sikusikia sauti yoyote. Bonyeza maiki ujaribu tena.",
@@ -166,6 +175,9 @@ const STRINGS = {
     readAria: "Read replies aloud", plusAria: "More options",
     menuNew: "New chat", menuAutoRead: "Read replies aloud automatically", menuLang: "Voice language",
     inputAria: "Message MEHTA AI",
+    emptyHistory: "Your conversations will appear here. They are saved in this browser only.",
+    deleteChat: "Delete this chat", confirmDelete: "Delete the chat \"{title}\"?",
+    historyAria: "Chat history", conversationsAria: "Saved conversations",
     micStartFailed: "Couldn't start the microphone. Please try again.",
     "not-allowed": "Microphone permission was blocked. Allow the microphone in your browser settings.",
     "no-speech": "I didn't hear anything. Tap the microphone and try again.",
@@ -354,6 +366,10 @@ function renderLang() {
   plusButton.setAttribute("aria-label", t("plusAria"));
   plusButton.title = t("plusAria");
   input.setAttribute("aria-label", t("inputAria"));
+  historyButton.setAttribute("aria-label", t("historyAria"));
+  historyButton.title = t("historyAria");
+  threadList.setAttribute("aria-label", t("conversationsAria"));
+  renderThreadList();
   setListening(listening);
   renderAutoRead();
   updateActionButton();
@@ -780,13 +796,213 @@ plusMenu.addEventListener("click", event => {
 });
 
 /* =====================================================================
+   Saved conversations (localStorage, this browser only)
+   ===================================================================== */
+const THREADS_KEY = "mehta-threads-v1";
+const ACTIVE_KEY = "mehta-active-thread";
+const CONTEXT_MESSAGES = 24;   // earlier messages sent to /api/chat with each new message
+const MAX_THREADS = 60;
+const MAX_STORED_MESSAGES = 400;
+let pendingThreadId = null;    // the conversation waiting for a reply
+
+function cleanThread(raw) {
+  if (!raw || typeof raw.id !== "string" || !Array.isArray(raw.messages)) return null;
+  const messages = raw.messages
+    .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content)
+    .map(m => ({ role: m.role, content: m.content, ...(typeof m.lang === "string" && isLocale(m.lang) ? { lang: m.lang } : {}), at: Number(m.at) || 0 }));
+  if (!messages.length) return null;
+  return {
+    id: raw.id,
+    title: typeof raw.title === "string" && raw.title.trim() ? raw.title : titleFrom(messages[0].content),
+    createdAt: Number(raw.createdAt) || Date.now(),
+    updatedAt: Number(raw.updatedAt) || Date.now(),
+    messages
+  };
+}
+/** Reads saved conversations, or returns null when storage can't be read. */
+function readThreads() {
+  let raw;
+  try { raw = localStorage.getItem(THREADS_KEY); } catch { return null; }
+  if (raw === null) return [];
+  try {
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list.map(cleanThread).filter(Boolean) : [];
+  } catch {
+    return null;
+  }
+}
+let threads = readThreads() || [];
+
+function writeThreads() {
+  threads.sort((a, b) => b.updatedAt - a.updatedAt);
+  if (threads.length > MAX_THREADS) threads.length = MAX_THREADS;
+  // When storage is full, drop the oldest conversations (never the open one) until it fits.
+  for (;;) {
+    try {
+      localStorage.setItem(THREADS_KEY, JSON.stringify(threads));
+      return;
+    } catch (error) {
+      const isQuota = error && (error.name === "QuotaExceededError" || error.code === 22 || error.code === 1014);
+      let dropIndex = threads.length - 1;
+      while (dropIndex >= 0 && threads[dropIndex].id === activeThreadId) dropIndex--;
+      if (!isQuota || dropIndex < 0) return;
+      threads.splice(dropIndex, 1);
+    }
+  }
+}
+function getThread(id) {
+  return id ? threads.find(th => th.id === id) || null : null;
+}
+function titleFrom(text) {
+  const line = String(text).replace(/\s+/g, " ").trim();
+  return line.length > 60 ? `${line.slice(0, 57).trimEnd()}…` : line;
+}
+function newId() {
+  try { if (crypto.randomUUID) return crypto.randomUUID(); } catch {}
+  return `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+}
+/** Adds a message to a conversation (creating it when needed) and returns the conversation id. */
+function saveMessage(threadId, message) {
+  const fresh = readThreads();            // pick up changes made in other tabs
+  if (fresh) threads = fresh;
+  let thread = getThread(threadId);
+  if (!thread) {
+    thread = { id: threadId || newId(), title: titleFrom(message.content), createdAt: Date.now(), updatedAt: Date.now(), messages: [] };
+    threads.unshift(thread);
+  }
+  thread.messages.push({ ...message, at: Date.now() });
+  if (thread.messages.length > MAX_STORED_MESSAGES) thread.messages.splice(0, thread.messages.length - MAX_STORED_MESSAGES);
+  thread.updatedAt = Date.now();
+  writeThreads();
+  renderThreadList();
+  return thread.id;
+}
+function deleteThread(id) {
+  const fresh = readThreads();
+  if (fresh) threads = fresh;
+  threads = threads.filter(th => th.id !== id);
+  writeThreads();
+  if (id === activeThreadId) resetChat();
+  else renderThreadList();
+}
+function setActiveThread(id) {
+  activeThreadId = id;
+  if (id) save(ACTIVE_KEY, id);
+  else { try { localStorage.removeItem(ACTIVE_KEY); } catch {} }
+  renderThreadList();
+}
+
+function renderThreadList() {
+  const items = [...threads].sort((a, b) => b.updatedAt - a.updatedAt).map(thread => {
+    const li = document.createElement("li");
+    li.className = "thread-item";
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "thread-open";
+    open.dir = "auto";
+    open.textContent = thread.title;
+    open.title = thread.title;
+    if (thread.id === activeThreadId) open.setAttribute("aria-current", "true");
+    open.addEventListener("click", () => openThread(thread.id));
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "thread-delete";
+    remove.setAttribute("aria-label", `${t("deleteChat")}: ${thread.title}`);
+    remove.title = t("deleteChat");
+    remove.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
+    remove.addEventListener("click", () => {
+      if (window.confirm(t("confirmDelete", { title: thread.title }))) deleteThread(thread.id);
+    });
+    li.append(open, remove);
+    return li;
+  });
+  threadList.replaceChildren(...items);
+  sideNote.textContent = t("emptyHistory");
+  sideNote.classList.toggle("hidden", items.length > 0);
+}
+
+/** Shows a saved conversation in the chat area. */
+function renderThread(thread) {
+  chatArea.replaceChildren();
+  if (!thread || !thread.messages.length) {
+    chatArea.classList.add("hidden");
+    welcome.classList.remove("hidden");
+    return;
+  }
+  for (const message of thread.messages) {
+    const bubble = addMessage(message.role, message.content, { scroll: false });
+    const row = bubble.closest(".message");
+    if (message.lang) {
+      bubble.lang = message.lang;
+      if (message.role === "assistant") row.dataset.lang = message.lang;
+    }
+    if (message.role === "assistant") addSpeakerButton(row, message.content);
+  }
+  if (pendingThreadId === thread.id) {
+    addMessage("assistant", t("thinking"), { scroll: false }).classList.add("typing");
+  }
+  window.scrollTo({ top: document.body.scrollHeight });
+}
+
+function openThread(id) {
+  const thread = getThread(id);
+  closeSidebar();
+  if (!thread) return;
+  if (id === activeThreadId && !chatArea.classList.contains("hidden")) return;
+  stopVoiceMode(false);
+  stopSpeaking();
+  abortListening();
+  setActiveThread(id);
+  // Follow the language this conversation was in.
+  if (voicePref === "auto") {
+    const lastUser = [...thread.messages].reverse().find(m => m.role === "user" && m.lang);
+    conversationLang = lastUser ? baseOf(lastUser.lang) : null;
+  }
+  input.value = "";
+  resizeInput();
+  lastInputWasVoice = false;
+  hideStatus();
+  renderThread(thread);
+  renderLang();
+}
+
+/* ---------- Sidebar as a drawer on small screens ---------- */
+function openSidebar() {
+  sidebar.classList.add("open");
+  sidebarBackdrop.classList.remove("hidden");
+  historyButton.setAttribute("aria-expanded", "true");
+  (sidebar.querySelector('.thread-open[aria-current="true"]') || document.getElementById("newChat")).focus();
+}
+function closeSidebar() {
+  if (!sidebar.classList.contains("open")) return;
+  sidebar.classList.remove("open");
+  sidebarBackdrop.classList.add("hidden");
+  historyButton.setAttribute("aria-expanded", "false");
+}
+historyButton.addEventListener("click", () => (sidebar.classList.contains("open") ? closeSidebar() : openSidebar()));
+sidebarBackdrop.addEventListener("click", closeSidebar);
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && sidebar.classList.contains("open")) { closeSidebar(); historyButton.focus(); }
+});
+
+// Keep the list in sync when another tab changes the saved conversations.
+window.addEventListener("storage", event => {
+  if (event.key !== THREADS_KEY && event.key !== null) return;
+  const fresh = readThreads();
+  if (!fresh) return;
+  threads = fresh;
+  if (activeThreadId && !getThread(activeThreadId) && !pending) { resetChat(); return; }
+  renderThreadList();
+});
+
+/* =====================================================================
    Chat
    ===================================================================== */
 function showChat() {
   welcome.classList.add("hidden");
   chatArea.classList.remove("hidden");
 }
-function addMessage(role, content) {
+function addMessage(role, content, { scroll = true } = {}) {
   showChat();
   const row = document.createElement("div");
   row.className = `message ${role}`;
@@ -807,7 +1023,7 @@ function addMessage(role, content) {
   }
   row.append(avatar, body);
   chatArea.appendChild(row);
-  window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+  if (scroll) window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
   return bubble;
 }
 
@@ -829,7 +1045,17 @@ async function sendMessage(message, { spoken = false, locale = null } = {}) {
 
   const userBubble = addMessage("user", clean);
   if (guess.confident && guess.lang) userBubble.lang = guess.lang;
-  history.push({ role: "user", content: clean });
+  // Context for the model: up to the last 24 earlier messages of this conversation.
+  const earlier = (getThread(activeThreadId)?.messages || [])
+    .slice(-CONTEXT_MESSAGES)
+    .map(({ role, content }) => ({ role, content }));
+  const threadId = saveMessage(activeThreadId, {
+    role: "user",
+    content: clean,
+    ...(spoken && locale && isLocale(locale) ? { lang: locale } : guess.confident && guess.lang ? { lang: guess.lang } : {})
+  });
+  setActiveThread(threadId);
+  pendingThreadId = threadId;
   input.value = "";
   input.style.height = "auto";
   pending = true;
@@ -840,8 +1066,9 @@ async function sendMessage(message, { spoken = false, locale = null } = {}) {
   replyBubble.classList.add("typing");
   const replyRow = replyBubble.closest(".message");
   let replyText = "";
+  let replied = false;
   try {
-    const payload = { message: clean, history: history.slice(0, -1) };
+    const payload = { message: clean, history: earlier };
     if (spoken) {
       payload.input = "voice";
       if (locale) payload.lang = locale;
@@ -863,15 +1090,28 @@ async function sendMessage(message, { spoken = false, locale = null } = {}) {
     }
     if (!data.reply) throw new Error("Samahani, sijapata jibu. Jaribu tena.");
     replyText = data.reply;
-    history.push({ role: "assistant", content: data.reply });
+    replied = true;
   } catch (error) {
     replyText = error.message || "Kumetokea hitilafu. Jaribu tena.";
   }
 
-  replyBubble.textContent = replyText;
-  replyBubble.classList.remove("typing");
   let speakLocale = null;
   try { speakLocale = await replyLocale(replyText); } catch {}
+  pendingThreadId = null;
+  if (replied) {
+    saveMessage(threadId, { role: "assistant", content: replyText, ...(speakLocale ? { lang: speakLocale } : {}) });
+  }
+
+  // The user opened another chat (or started a new one) while waiting: the reply is saved, not shown here.
+  if (!replyRow.isConnected) {
+    pending = false;
+    updateActionButton();
+    if (activeThreadId === threadId && !voiceMode) renderThread(getThread(threadId));
+    return;
+  }
+
+  replyBubble.textContent = replyText;
+  replyBubble.classList.remove("typing");
   if (speakLocale) {
     replyRow.dataset.lang = speakLocale;
     replyBubble.lang = speakLocale;
@@ -929,7 +1169,8 @@ function resetChat() {
   stopVoiceMode(false);
   stopSpeaking();
   abortListening();
-  history.length = 0;
+  setActiveThread(null);
+  closeSidebar();
   chatArea.replaceChildren();
   chatArea.classList.add("hidden");
   welcome.classList.remove("hidden");
@@ -947,6 +1188,21 @@ if (synth) {
   try { voices = synth.getVoices(); } catch { voices = []; }
 }
 buildLangOptions();
+{
+  // Reopen the conversation that was open before the page was reloaded.
+  const saved = getThread(load(ACTIVE_KEY));
+  if (saved) {
+    activeThreadId = saved.id;
+    if (voicePref === "auto") {
+      const lastUser = [...saved.messages].reverse().find(m => m.role === "user" && m.lang);
+      if (lastUser) conversationLang = baseOf(lastUser.lang);
+    }
+    renderThread(saved);
+    renderLang();
+  } else {
+    renderThreadList();
+  }
+}
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
 }

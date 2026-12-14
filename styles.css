@@ -38,3 +38,28 @@
 .icon-button:focus-visible,.action-button:focus-visible,.speak-button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.mic-button.listening,.action-button.active{animation:none}}
 @media(max-width:700px){.lang-select{max-width:170px}.composer{gap:5px}.plus-menu{min-width:270px}}
+
+/* Saved conversations */
+.new-chat{cursor:pointer}.new-chat:hover{border-color:#8b744a}
+.sidebar{position:sticky;top:0;height:100vh;overflow:hidden}
+.thread-list{list-style:none;margin:0 -8px;padding:0;display:flex;flex-direction:column;gap:2px;overflow-y:auto;min-height:0;flex:0 1 auto}
+.thread-item{display:flex;align-items:center;border-radius:10px}
+.thread-item:hover,.thread-item:focus-within{background:#17243a}
+.thread-open{flex:1;min-width:0;font:inherit;font-size:13px;color:#c7d2e0;background:transparent;border:0;border-radius:10px;padding:9px 10px;text-align:start;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.thread-open[aria-current="true"]{color:var(--text);background:#1d2c45;box-shadow:inset 2px 0 0 var(--accent)}
+.thread-delete{flex:0 0 auto;display:grid;place-items:center;width:28px;height:28px;margin-right:4px;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;opacity:0}
+.thread-item:hover .thread-delete,.thread-delete:focus-visible,.thread-open[aria-current="true"]+.thread-delete{opacity:1}
+.thread-delete:hover{color:#ff9a9a;background:#2a2333}
+.thread-open:focus-visible,.thread-delete:focus-visible,.new-chat:focus-visible{outline:2px solid var(--accent2);outline-offset:-2px}
+.sidebar-bottom{padding-top:16px}
+.topbar-left{display:none;align-items:center;gap:6px}
+.history-button{width:36px;height:36px}
+.sidebar-backdrop{display:none}
+@media(hover:none){.thread-delete{opacity:1}}
+@media(max-width:700px){
+  .topbar-left{display:flex}
+  .sidebar{display:flex;position:fixed;left:0;top:0;bottom:0;z-index:20;width:min(300px,85vw);transform:translateX(-100%);transition:transform .2s ease;box-shadow:0 0 50px #0009}
+  .sidebar.open{transform:none}
+  .sidebar-backdrop{display:block;position:fixed;inset:0;z-index:19;background:#0009}
+}
+@media(prefers-reduced-motion:reduce){.sidebar{transition:none}}
