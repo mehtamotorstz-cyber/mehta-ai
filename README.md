@@ -29,10 +29,17 @@ Optional environment variables (Netlify: Project configuration > Environment var
 
 Do not paste the API key into chat, `app.js`, `index.html`, or any public repository. Do not share screenshots that reveal the key.
 
+## What MEHTA AI does
+MEHTA AI's behaviour for `/api/chat` is defined in `lib/persona.mjs` (shared by the Netlify function and `server.js`). It picks the right role for each request without announcing it, always in the language and script of the user's latest message:
+- AI Brain: a direct answer first, then clear reasoning; numbered steps for how-to questions and calculations (with the working shown); pros and cons, risks, assumptions and a recommendation for analyses and decisions.
+- Personal Assistant: ready-to-use emails (with a subject line), business letters, proposals, reports and other documents, plus realistic schedules, plans and to-do lists that use the user's current date. Missing details become placeholders in square brackets in the user's language. It never claims to have sent or booked anything.
+- Creative Studio: songs, lyrics, poems, stories and plot outlines (see below), and ready-to-paste prompts for image, video and music generators. The prompt text itself is in English by default because most generators work best in English; everything around it stays in the user's language, and it is written in another language if the user asks.
+- Replies are plain text (no markdown) so they read well in the chat and aloud. Documents, plans, explanations and analyses get a larger reply limit than quick answers, and creative pieces the largest.
+
 ## Creative writing
 - When someone asks for a story (stori, hadithi), a poem (shairi, mashairi), song lyrics (shairi za nyimbo, mashairi ya wimbo) or a plot outline (ploti), MEHTA AI writes it straight away in the user's own language (Swahili, English, Hindi, Spanish and others), composed natively rather than translated and without mixing in other languages.
 - Pieces are structured as plain text: a title, paragraphs or stanzas separated by blank lines, and song parts labelled in the user's language (for example Ubeti wa 1 / Kiitikio, Verse / Chorus, मुखड़ा / अंतरा, Verso / Estribillo). Swahili poems follow the classical shairi form (beti, mizani, vina, kibwagizo) unless free verse is requested.
-- These rules live in `lib/creative.mjs`, shared by the Netlify function and `server.js`. Creative requests get a larger reply limit so stories and songs are not cut off.
+- These rules live in `lib/creative.mjs`, included through `lib/persona.mjs`. Creative requests get a larger reply limit so stories and songs are not cut off.
 
 ## Live weather
 - When someone asks about the weather in a city or region, `/api/chat` looks the place up with the free Open-Meteo geocoding API and fetches current conditions and a 3-day forecast from the Open-Meteo forecast API (no API key needed). The logic lives in `lib/weather.mjs` and is shared by the Netlify function and `server.js`.
