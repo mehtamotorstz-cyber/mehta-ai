@@ -50,7 +50,7 @@ MEHTA AI's behaviour for `/api/chat` is defined in `lib/persona.mjs` (shared by 
 - Every AI reply has Copy, thumbs up/down, Read aloud, Share and More options (Save to Library, Add to project, Pin chat, Download as text).
 - Library, Projects, Customize, pinned chats and feedback are stored in the browser's localStorage only (`mehta-library-v1`, `mehta-projects-v1`, `mehta-customize-v1`, `mehta-pins-v1`, `mehta-feedback-v1`). Uploaded images are shrunk before saving so they fit, but browser storage is limited to a few MB.
 - When "Use my preferences and memory in replies" is on, the name, about text, reply length, tone and memory notes from Customize are sent with each message and added to the model instructions by `lib/profile.mjs`.
-- Images creates detailed image-generation prompts through the chat. It does not generate images itself.
+- The Images section creates detailed image-generation prompts through the chat. Real images are made with Create image or photo editing in the `+` sheet, and can be saved to the Library from the image's buttons.
 
 ## Important first-release limitations
 - No user accounts yet. Chat history is saved only in the browser (localStorage) on each device; clearing site data removes it.
@@ -64,8 +64,16 @@ MEHTA AI's behaviour for `/api/chat` is defined in `lib/persona.mjs` (shared by 
 - If the model name is unavailable, set `OPENAI_MODEL` to a model shown as available in your OpenAI API account.
 - If the server says the API key is missing, add it to the host's private Secrets, then restart/redeploy.
 
+## "+" sheet, photos and image editing
+- The `+` button opens a bottom sheet: Camera, Photos and Files at the top; Search Google, Create image, Create video, Create music and Canvas below; and the chat settings (new chat, automatic read-aloud, voice language) at the bottom. New chat is also in the top bar. The code lives in `studio.js`.
+- Camera opens the phone's camera app, or an in-app camera on computers. Camera, Photos, a dropped or pasted picture, and Files (for images) open a preview with an instruction box and quick ideas (restore like new, change colour, studio shot, remove background, enhance).
+- `POST /api/image` (`netlify/functions/image.mjs`, logic in `lib/image-edit.mjs`) sends the photo and instruction to a Gemini image model through Netlify AI Gateway (default `gemini-nano-banana-3`; set `IMAGE_MODEL` to use another image model AI Gateway supports). Create image uses the same endpoint without a photo.
+- The uploaded photo and the result are stored in Netlify Blobs (`mehta-photos`; previews and branch deploys use `mehta-photos-preview`) and served from `/api/images/<key>`. Chats keep only those links.
+- If no image API is available (AI features turned off for the project, or `server.js` running outside Netlify), or the key or model is rejected, the chat shows a clear "an image-editing API key is needed" notice and says the photo was not changed.
+- Create video, Create music and Canvas send the message to `/api/chat` with a tool hint (`lib/tools.mjs`): MEHTA AI writes a ready-to-paste video prompt, lyrics plus a music prompt, or a full long-form draft. It does not render video or audio. Search Google opens a Google search in a new tab. Files attaches text files (TXT, CSV, JSON, Markdown, code) up to 1 MB; PDF and Word files are not supported yet.
+
 ## Voice and languages
-- The chat bar has a `+` menu (new chat, automatic read-aloud, voice language), the message box, a microphone button for dictation, and a live voice button that switches to ↑ send when there is text.
+- The chat bar has a `+` sheet (see above), the message box, a microphone button for dictation, and a live voice button that switches to ↑ send when there is text.
 - Live voice mode listens, sends what you say, reads the reply aloud and listens again until you tap ◼ (or stay silent twice).
 - The voice language selector in the top bar offers Auto (follows the language you write or speak, falling back to the browser language), Kiswahili, English, Hindi, Gujarati, French, Arabic, Spanish, the browser's and device's own languages, and many more.
 - Every reply has a Listen button. The reply's language is detected (by script, common words, and Chrome's built-in detector when available) and a matching device voice is used; if none is installed, the default voice is used and a short notice appears.

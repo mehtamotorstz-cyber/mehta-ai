@@ -15,6 +15,7 @@ const sideNote = document.getElementById("sideNote");
 const sidebar = document.getElementById("sidebar");
 const sidebarBackdrop = document.getElementById("sidebarBackdrop");
 const historyButton = document.getElementById("historyButton");
+const headerNewChat = document.getElementById("headerNewChat");
 let pending = false;
 // The saved conversation shown on screen (null = a new chat that has no messages yet).
 let activeThreadId = null;
@@ -138,7 +139,7 @@ const STRINGS = {
     thinking: "MEHTA AI inafikiria...",
     micAria: "Ongea badala ya kuandika", micStopAria: "Acha kusikiliza",
     sendAria: "Tuma ujumbe", liveAria: "Anza mazungumzo ya sauti hai", liveStopAria: "Zima sauti hai",
-    readAria: "Soma majibu kwa sauti", plusAria: "Chaguo zaidi",
+    readAria: "Soma majibu kwa sauti", plusAria: "Ongeza picha, faili na zana", newChatAria: "Mazungumzo mapya",
     menuNew: "Mazungumzo mapya", menuAutoRead: "Soma majibu kwa sauti kiotomatiki", menuLang: "Lugha ya sauti",
     inputAria: "Andika ujumbe",
     emptyHistory: "Mazungumzo yako yataonekana hapa. Yanahifadhiwa kwenye kivinjari hiki pekee.",
@@ -172,7 +173,7 @@ const STRINGS = {
     thinking: "MEHTA AI is thinking...",
     micAria: "Speak instead of typing", micStopAria: "Stop listening",
     sendAria: "Send message", liveAria: "Start live voice mode", liveStopAria: "End live voice mode",
-    readAria: "Read replies aloud", plusAria: "More options",
+    readAria: "Read replies aloud", plusAria: "Add photos, files and tools", newChatAria: "New chat",
     menuNew: "New chat", menuAutoRead: "Read replies aloud automatically", menuLang: "Voice language",
     inputAria: "Message MEHTA AI",
     emptyHistory: "Your conversations will appear here. They are saved in this browser only.",
@@ -365,6 +366,9 @@ function renderLang() {
   document.querySelectorAll("[data-label]").forEach(el => { el.textContent = t(el.dataset.label); });
   plusButton.setAttribute("aria-label", t("plusAria"));
   plusButton.title = t("plusAria");
+  headerNewChat.setAttribute("aria-label", t("newChatAria"));
+  headerNewChat.title = t("newChatAria");
+  try { renderStudioLabels(); } catch {}
   input.setAttribute("aria-label", t("inputAria"));
   historyButton.setAttribute("aria-label", t("historyAria"));
   historyButton.title = t("historyAria");
@@ -697,7 +701,9 @@ function setListening(state) {
   const micLabel = !recognitionSupported ? t("noRecognition") : dictating ? t("micStopAria") : t("micAria");
   micButton.setAttribute("aria-label", micLabel);
   micButton.title = micLabel;
-  input.placeholder = state ? t("placeholderListening") : "Message MEHTA AI...";
+  let toolPlaceholder = "";
+  try { toolPlaceholder = studioPlaceholder(); } catch {}
+  input.placeholder = state ? t("placeholderListening") : toolPlaceholder || "Message MEHTA AI...";
 }
 function resizeInput() {
   input.style.height = "auto";
@@ -850,7 +856,9 @@ function stopVoiceMode(announce = true) {
 /* ---------- Right-hand button: live voice / send / stop ---------- */
 const ACTION_ICONS = { live: "liveAria", send: "sendAria", stop: "liveStopAria", read: "readAria" };
 function updateActionButton() {
-  const hasText = Boolean(input.value.trim());
+  let hasAttachment = false;
+  try { hasAttachment = composerHasAttachment(); } catch {}
+  const hasText = Boolean(input.value.trim()) || hasAttachment;
   const state = voiceMode ? "stop" : hasText ? "send" : recognitionSupported ? "live" : "read";
   actionButton.dataset.state = state;
   actionButton.classList.toggle("active", voiceMode);
@@ -880,32 +888,14 @@ function setAutoRead(value) {
   showStatus(autoRead ? t("autoReadOn") : t("autoReadOff"));
 }
 
-/* ---------- "+" menu ---------- */
-function toggleMenu(open = plusMenu.classList.contains("hidden")) {
-  plusMenu.classList.toggle("hidden", !open);
-  plusButton.setAttribute("aria-expanded", String(open));
-  if (open) plusMenu.querySelector("button:not([hidden])")?.focus();
-}
-plusButton.addEventListener("click", () => toggleMenu());
-document.addEventListener("click", event => {
-  if (!plusMenu.classList.contains("hidden") && !event.target.closest(".plus-wrap")) toggleMenu(false);
-});
-plusMenu.addEventListener("keydown", event => {
-  if (event.key === "Escape") { toggleMenu(false); plusButton.focus(); }
-  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-    event.preventDefault();
-    const items = [...plusMenu.querySelectorAll("button:not([hidden])")];
-    const next = items.indexOf(document.activeElement) + (event.key === "ArrowDown" ? 1 : -1);
-    items[(next + items.length) % items.length]?.focus();
-  }
-});
+/* ---------- "+" sheet: chat settings row (the photo, file and tool buttons live in studio.js) ---------- */
 plusMenu.addEventListener("click", event => {
   const item = event.target.closest("button[data-action]");
   if (!item) return;
-  toggleMenu(false);
-  if (item.dataset.action === "new") resetChat();
+  if (item.dataset.action === "new") { closeAttachSheet({ focus: false }); resetChat(); }
   if (item.dataset.action === "autoread") setAutoRead(!autoRead);
   if (item.dataset.action === "lang") {
+    closeAttachSheet({ focus: false });
     langSelect.focus();
     try { langSelect.showPicker(); } catch {}
   }
@@ -925,7 +915,13 @@ function cleanThread(raw) {
   if (!raw || typeof raw.id !== "string" || !Array.isArray(raw.messages)) return null;
   const messages = raw.messages
     .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content)
-    .map(m => ({ role: m.role, content: m.content, ...(typeof m.lang === "string" && isLocale(m.lang) ? { lang: m.lang } : {}), at: Number(m.at) || 0 }));
+    .map(m => ({
+      role: m.role,
+      content: m.content,
+      ...(typeof m.lang === "string" && isLocale(m.lang) ? { lang: m.lang } : {}),
+      ...cleanMessageExtras(m),
+      at: Number(m.at) || 0
+    }));
   if (!messages.length) return null;
   return {
     id: raw.id,
@@ -934,6 +930,23 @@ function cleanThread(raw) {
     updatedAt: Number(raw.updatedAt) || Date.now(),
     messages
   };
+}
+// Extra details on a message: a photo link (/api/images/...), the tool used, and an attached file name.
+const MESSAGE_TOOLS = ["edit", "create", "video", "music", "canvas"];
+function cleanMessageExtras(m) {
+  const extras = {};
+  if (typeof m.image === "string" && /^\/api\/images\/[a-z0-9-]{8,64}\.(jpg|png|webp)$/.test(m.image)) extras.image = m.image;
+  if (MESSAGE_TOOLS.includes(m.tool)) extras.tool = m.tool;
+  if (typeof m.file === "string" && m.file) extras.file = m.file.slice(0, 120);
+  if (typeof m.shown === "string") extras.shown = m.shown.slice(0, 8000);
+  return extras;
+}
+/** The text sent to /api/chat as context for an earlier message. */
+function contextContent(m) {
+  if (m.tool === "edit" && m.role === "user") return `[The user attached a photo and asked MEHTA AI to edit it: ${m.content}]`;
+  if (m.tool === "create" && m.role === "user") return `[The user asked MEHTA AI to create an image: ${m.content}]`;
+  if (m.image && m.role === "assistant") return `[MEHTA AI showed the edited or created image.] ${m.content}`;
+  return m.content;
 }
 /** Reads saved conversations, or returns null when storage can't be read. */
 function readThreads() {
@@ -1019,6 +1032,7 @@ function renderThread(thread) {
     return;
   }
   for (const message of thread.messages) {
+    if (renderStudioMessage(message, thread.id)) continue;   // photos, files and tool messages (studio.js)
     const bubble = addMessage(message.role, message.content, { scroll: false });
     const row = bubble.closest(".message");
     if (message.lang) {
@@ -1028,7 +1042,7 @@ function renderThread(thread) {
     if (message.role === "assistant") addReplyActions(row, message.content, { threadId: thread.id, at: message.at });
   }
   if (pendingThreadId === thread.id) {
-    addMessage("assistant", t("thinking"), { scroll: false }).classList.add("typing");
+    if (!renderStudioPending(thread.id)) addMessage("assistant", t("thinking"), { scroll: false }).classList.add("typing");
   }
   window.scrollTo({ top: document.body.scrollHeight });
 }
@@ -1124,7 +1138,7 @@ function clientClock() {
   return { now: now.toISOString(), timeZone, offsetMinutes: -now.getTimezoneOffset() };
 }
 
-async function sendMessage(message, { spoken = false, locale = null } = {}) {
+async function sendMessage(message, { spoken = false, locale = null, tool = null, file = null, shown = null } = {}) {
   const clean = message.trim();
   if (!clean || pending) return;
   if (listening) abortListening();
@@ -1140,15 +1154,19 @@ async function sendMessage(message, { spoken = false, locale = null } = {}) {
   else if (guess.confident && guess.lang) conversationLang = guess.lang;
   renderLang();
 
-  const userBubble = addMessage("user", clean);
+  const extras = cleanMessageExtras({ tool, file, shown });
+  const userBubble = Object.keys(extras).length
+    ? showStudioUserMessage({ role: "user", content: clean, ...extras })
+    : addMessage("user", clean);
   if (guess.confident && guess.lang) userBubble.lang = guess.lang;
   // Context for the model: up to the last 24 earlier messages of this conversation.
   const earlier = (getThread(activeThreadId)?.messages || [])
     .slice(-CONTEXT_MESSAGES)
-    .map(({ role, content }) => ({ role, content }));
+    .map(m => ({ role: m.role, content: contextContent(m) }));
   const threadId = saveMessage(activeThreadId, {
     role: "user",
     content: clean,
+    ...extras,
     ...(spoken && locale && isLocale(locale) ? { lang: locale } : guess.confident && guess.lang ? { lang: guess.lang } : {})
   });
   setActiveThread(threadId);
@@ -1166,6 +1184,7 @@ async function sendMessage(message, { spoken = false, locale = null } = {}) {
   let replied = false;
   try {
     const payload = { message: clean, history: earlier, clock: clientClock() };
+    if (extras.tool) payload.tool = extras.tool;
     const profile = profileForChat();     // Customize: preferences and memory notes (workspace.js)
     if (profile) payload.profile = profile;
     if (spoken) {
@@ -1234,7 +1253,9 @@ async function sendMessage(message, { spoken = false, locale = null } = {}) {
 
 function sendFromInput() {
   const spoken = lastInputWasVoice;
-  sendMessage(input.value, { spoken, locale: spoken ? lastVoiceLocale : null });
+  const options = { spoken, locale: spoken ? lastVoiceLocale : null };
+  if (studioHandleSend(options)) return;    // tools and attachments chosen from the "+" sheet (studio.js)
+  sendMessage(input.value, options);
 }
 form.addEventListener("submit", event => {
   event.preventDefault();
@@ -1265,12 +1286,14 @@ document.querySelectorAll("[data-prompt]").forEach(button => {
 });
 document.getElementById("newChat").addEventListener("click", resetChat);
 document.getElementById("mobileNewChat").addEventListener("click", resetChat);
+headerNewChat.addEventListener("click", resetChat);
 function resetChat() {
   stopVoiceMode(false);
   stopSpeaking();
   abortListening();
   setActiveThread(null);
   closeSidebar();
+  try { resetComposerTools(); } catch {}
   chatArea.replaceChildren();
   chatArea.classList.add("hidden");
   welcome.classList.remove("hidden");
@@ -1287,6 +1310,7 @@ function resetChat() {
 if (synth) {
   try { voices = synth.getVoices(); } catch { voices = []; }
 }
+initStudio();
 buildLangOptions();
 initWorkspace();
 {

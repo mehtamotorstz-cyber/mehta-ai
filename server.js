@@ -4,6 +4,7 @@ import { clockContext } from "./lib/clock.mjs";
 import { createWithWeather, WEATHER_INSTRUCTIONS } from "./lib/weather.mjs";
 import { CORE_INSTRUCTIONS, replyTokenLimit } from "./lib/persona.mjs";
 import { profileContext } from "./lib/profile.mjs";
+import { toolHint, toolTokenLimit } from "./lib/tools.mjs";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -53,12 +54,12 @@ app.post("/api/chat", async (req, res) => {
     const model = process.env.OPENAI_MODEL || "gpt-6-luna";
     const response = await createWithWeather(client, {
       model,
-      instructions: CORE_INSTRUCTIONS + WEATHER_INSTRUCTIONS + clockContext(req.body?.clock) + profileContext(req.body?.profile),
+      instructions: CORE_INSTRUCTIONS + WEATHER_INSTRUCTIONS + clockContext(req.body?.clock) + profileContext(req.body?.profile) + toolHint(req.body?.tool),
       input: [
         ...safeHistory,
         { role: "user", content: message }
       ],
-      max_output_tokens: replyTokenLimit(message, 900)
+      max_output_tokens: toolTokenLimit(req.body?.tool, replyTokenLimit(message, 900))
     });
 
     res.json({ reply: response.output_text || "Samahani, sijapata jibu. Jaribu tena." });
@@ -73,6 +74,14 @@ app.post("/api/chat", async (req, res) => {
           : "Kumetokea hitilafu wakati wa kupata jibu. Tafadhali jaribu tena."
     });
   }
+});
+
+// Photo editing keeps pictures in Netlify Blobs, so it only runs on Netlify (netlify/functions/image.mjs).
+app.post("/api/image", (_req, res) => {
+  res.status(503).json({
+    code: "image_api_missing",
+    error: "Photo editing isn't connected on this server: it needs the Netlify deployment, where the image-editing API is provided by Netlify AI Gateway. Your photo was not changed."
+  });
 });
 
 app.get("*", (_req, res) => {

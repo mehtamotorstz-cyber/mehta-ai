@@ -27,17 +27,10 @@
 .action-button.unsupported{opacity:.45}
 
 .plus-wrap{position:relative;align-self:end}
-.plus-menu{position:absolute;left:0;bottom:calc(100% + 10px);min-width:300px;background:#16233a;border:1px solid #34445c;border-radius:14px;padding:6px;box-shadow:0 18px 50px #0008;display:flex;flex-direction:column;gap:2px;z-index:5}
-.plus-menu button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;font:inherit;font-size:13px;color:var(--text);background:transparent;border:0;border-radius:10px;padding:10px 12px;cursor:pointer}
-.plus-menu button:hover,.plus-menu button:focus-visible{background:#22334f;outline:0}
-.plus-menu button[hidden]{display:none}
-.plus-menu small{margin-left:auto;color:var(--muted);font-size:11px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.plus-menu .check{margin-left:auto;font-style:normal;color:var(--accent);visibility:hidden}
-.plus-menu [aria-checked="true"] .check{visibility:visible}
 
 .icon-button:focus-visible,.action-button:focus-visible,.speak-button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.mic-button.listening,.action-button.active{animation:none}}
-@media(max-width:700px){.lang-select{max-width:170px}.composer{gap:5px}.plus-menu{min-width:270px}}
+@media(max-width:700px){.lang-select{max-width:170px}.composer{gap:5px}}
 
 /* Saved conversations */
 .new-chat{cursor:pointer}.new-chat:hover{border-color:#8b744a}
@@ -289,3 +282,103 @@ select.field option{background:#142137}
 .tip-list li>span:last-child{display:flex;flex-direction:column;gap:3px}
 .tip-list strong{font-size:13.5px}
 @media(prefers-reduced-motion:reduce){.image-tile img,.ws-switch,.ws-switch::after{transition:none}}
+
+
+/* =====================================================================
+   "+" bottom sheet: Camera / Photos / Files, tools, and chat settings
+   ===================================================================== */
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+body.sheet-open{overflow:hidden}
+.sheet-backdrop{position:fixed;inset:0;z-index:40;background:#030712a6;backdrop-filter:blur(2px)}
+.sheet{position:fixed;z-index:41;bottom:0;left:calc(50% + 136px);transform:translate(-50%,0);width:min(480px,calc(100vw - 24px));max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;background:#121e32;border:1px solid #2f415c;border-bottom:0;border-radius:24px 24px 0 0;padding:8px 16px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -20px 70px #000a;outline:0;animation:sheet-up .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes sheet-up{from{transform:translate(-50%,40px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
+.sheet-grip{width:40px;height:5px;border-radius:5px;background:#3a4c66;margin:2px auto 14px}
+.sheet-quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.quick-btn{display:flex;flex-direction:column;align-items:center;gap:8px;font:inherit;font-size:13px;font-weight:600;color:var(--text);background:#1a2840;border:1px solid #2f415c;border-radius:20px;padding:16px 8px 13px;cursor:pointer;transition:background .12s,border-color .12s,transform .12s}
+.quick-btn:hover{background:#203252;border-color:#8b744a}
+.quick-btn:active{transform:scale(.97)}
+.quick-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#0e1828;border:1px solid #34445c;color:var(--accent2)}
+.sheet-list{display:flex;flex-direction:column;background:#0f192b;border:1px solid #26364d;border-radius:18px;padding:4px;margin-bottom:12px}
+.sheet-item{display:flex;align-items:center;gap:14px;width:100%;font:inherit;text-align:start;color:var(--text);background:transparent;border:0;border-radius:14px;padding:11px 12px;cursor:pointer}
+.sheet-item:hover{background:#1a2840}
+.sheet-icon{display:grid;place-items:center;flex:0 0 auto;width:38px;height:38px;border-radius:12px;background:#17243a;color:var(--accent2)}
+.sheet-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sheet-text strong{font-size:14.5px;font-weight:600}
+.sheet-text small{font-size:12px;color:var(--muted);line-height:1.35}
+.sheet-settings{display:flex;flex-direction:column;border-top:1px solid #26364d;padding-top:8px}
+.sheet-setting{display:flex;align-items:center;gap:12px;width:100%;font:inherit;font-size:13px;text-align:start;color:#c7d2e0;background:transparent;border:0;border-radius:12px;padding:10px 12px;cursor:pointer}
+.sheet-setting:hover{background:#1a2840;color:var(--text)}
+.sheet-setting[hidden]{display:none}
+.sheet-setting small{margin-left:auto;color:var(--muted);font-size:11.5px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet-setting .ws-switch{margin-left:auto}
+.sheet-setting[aria-checked="true"] .ws-switch{background:var(--accent)}
+.sheet-setting[aria-checked="true"] .ws-switch::after{transform:translateX(16px);background:#171717}
+.quick-btn:focus-visible,.sheet-item:focus-visible,.sheet-setting:focus-visible{outline:2px solid var(--accent2);outline-offset:-2px}
+@media(max-width:700px){
+  .sheet{left:0;right:0;transform:none;width:100%;border-left:0;border-right:0;animation-name:sheet-up-mobile}
+  @keyframes sheet-up-mobile{from{transform:translateY(60px);opacity:0}to{transform:translateY(0);opacity:1}}
+}
+@media(prefers-reduced-motion:reduce){.sheet{animation:none}.quick-btn{transition:none}}
+
+/* Header "new chat" */
+.header-new{width:34px;height:34px;border-radius:30px;background:var(--panel2);border-color:var(--line)}
+
+/* Composer tray: the chosen tool and an attached file */
+.composer-tray{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;padding:0 2px 4px}
+.tool-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;font-size:12.5px;font-weight:600;color:var(--accent2);background:#2a2418;border:1px solid #6d5a36;border-radius:30px;padding:4px 4px 4px 10px}
+.tool-chip-icon{display:inline-grid;flex:0 0 auto}
+.file-chip{color:#c7d2e0;background:#17243a;border-color:#34445c}
+.file-chip .file-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
+.chip-x{display:inline-grid;place-items:center;width:22px;height:22px;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer;padding:0}
+.chip-x:hover{background:#ffffff1a}
+.chip-x:focus-visible{outline:2px solid var(--accent2)}
+
+/* Photo preview + instructions */
+.photo-backdrop{z-index:72}
+.photo-modal{width:min(560px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;display:flex;flex-direction:column;gap:12px;background:#131f33;border:1px solid #34445c;border-radius:20px;padding:16px;box-shadow:0 24px 70px #000b}
+.photo-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.photo-head h3{margin:0;font-size:16px}
+.photo-head .icon-button{width:34px;height:34px}
+.photo-preview{display:grid;place-items:center;background:#0a1322;border:1px solid var(--line);border-radius:14px;overflow:hidden;min-height:160px}
+.photo-preview img{display:block;max-width:100%;max-height:min(46vh,420px);object-fit:contain}
+.photo-presets{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.photo-presets::-webkit-scrollbar{display:none}
+.preset-chip{flex:0 0 auto}
+.photo-modal textarea{width:100%;resize:vertical;min-height:76px;font:inherit;font-size:14px;line-height:1.5;color:var(--text);background:#0b1525;border:1px solid var(--line);border-radius:12px;padding:11px 12px;outline:0}
+.photo-modal textarea:focus{border-color:var(--accent)}
+.photo-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.photo-spacer{flex:1}
+@media(max-width:700px){
+  .photo-backdrop{padding:0;place-items:end stretch}
+  .photo-modal{width:100%;border-radius:22px 22px 0 0;border-bottom:0;padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+  .photo-actions .btn{flex:1 1 auto}
+  .photo-spacer{display:none}
+}
+
+/* In-app camera */
+.camera-backdrop{z-index:73;background:#000e}
+.camera-modal{width:min(760px,100%);display:flex;flex-direction:column;gap:14px;align-items:center}
+.camera-modal video{width:100%;max-height:calc(100vh - 140px);border-radius:16px;background:#000;object-fit:contain}
+.camera-actions{display:flex;align-items:center;justify-content:center;gap:28px}
+.camera-shutter{width:68px;height:68px;border-radius:50%;border:4px solid #fff;background:var(--accent);cursor:pointer;box-shadow:0 0 0 3px #0008}
+.camera-shutter:hover{background:var(--accent2)}
+.camera-shutter:focus-visible{outline:3px solid var(--accent2);outline-offset:3px}
+
+/* Photos and images in the chat */
+.message.rich .msg-body{gap:6px}
+.message.user.rich .msg-body{align-items:flex-start}
+.msg-tag{display:inline-flex;align-items:center;gap:5px;align-self:flex-start;font-size:11px;font-weight:700;letter-spacing:.3px;color:var(--accent2);background:#2a2418;border:1px solid #5a4a2c;border-radius:30px;padding:3px 9px}
+.msg-photo{display:block;max-width:min(260px,100%);max-height:260px;border-radius:14px;border:1px solid var(--line);object-fit:cover;background:#0b1525}
+.msg-photo.result{max-width:min(480px,100%);max-height:520px;object-fit:contain}
+.msg-photo-link{display:block;align-self:flex-start;max-width:100%;border-radius:14px}
+.msg-photo-link:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+.img-missing{display:grid;place-items:center;width:220px;height:120px;font-size:12px;color:var(--muted);padding:10px;text-align:center}
+.file-chip.in-msg{align-self:flex-start;padding:5px 12px}
+.photo-skeleton{width:min(360px,100%);aspect-ratio:4/3;border-radius:14px;border:1px solid var(--line);background:linear-gradient(100deg,#131f33 30%,#1d2c45 50%,#131f33 70%);background-size:300% 100%;animation:shimmer 1.4s ease-in-out infinite}
+@keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
+.bubble.notice{display:flex;flex-direction:column;gap:6px;white-space:normal;background:#2a2418;border:1px solid #6d5a36;border-radius:14px;padding:12px 14px;color:#f3e6c8}
+.notice-title{display:flex;align-items:center;gap:8px;color:var(--accent2)}
+.notice-icon{display:inline-grid}
+.notice-text{font-size:13.5px;line-height:1.6}
+.bubble.error-text{color:#ffb4b4}
+@media(prefers-reduced-motion:reduce){.photo-skeleton{animation:none}}

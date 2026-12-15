@@ -1386,6 +1386,23 @@
     updateCounts();
   }
 
+  /** Saves a picture (a Blob, e.g. an edited photo) to the Library. Returns true when saved. */
+  async function saveImageToLibrary(blob, title) {
+    if (library.filter(item => item.type === "image").length >= LIMITS.images) {
+      toast(`Your Library holds up to ${LIMITS.images} images. Delete some first.`);
+      return false;
+    }
+    let src;
+    try { src = await imageToDataUrl(blob); } catch { return false; }
+    const item = { id: uid(), type: "image", title: shortTitle(title || "Image") || "Image", src, createdAt: Date.now() };
+    library.unshift(item);
+    if (!saveLibrary()) { library = library.filter(i => i !== item); return false; }
+    changed();
+    return true;
+  }
+
+  window.workspaceToast = toast;
+  window.saveImageToLibrary = saveImageToLibrary;
   window.renderThreadList = renderThreadList;
   window.addReplyActions = addReplyActions;
   window.profileForChat = profileForChat;
