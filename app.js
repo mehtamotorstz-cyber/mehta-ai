@@ -552,7 +552,8 @@ function setSpeakerState(button, speaking) {
   button.setAttribute("aria-pressed", String(speaking));
   button.setAttribute("aria-label", speaking ? t("stopAria") : t("listenAria"));
   button.title = speaking ? t("stopAria") : t("listenAria");
-  button.querySelector(".speak-label").textContent = speaking ? t("stop") : t("listen");
+  const label = button.querySelector(".speak-label");
+  if (label) label.textContent = speaking ? t("stop") : t("listen");
 }
 function stopSpeaking() {
   speakToken++;
@@ -638,14 +639,13 @@ function speak(text, { locale, button, onDone } = {}) {
 }
 window.addEventListener("pagehide", () => { stopVoiceMode(false); stopSpeaking(); });
 
-function addSpeakerButton(row, text) {
-  if (!synth || !text) return;
-  const actions = row.querySelector(".msg-actions");
-  actions.replaceChildren();
+/** The Read Aloud (speaker) button for one reply, or null when this browser can't speak. */
+function createSpeakerButton(row, text) {
+  if (!synth || !text) return null;
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "speak-button";
-  button.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg><span class="speak-label"></span>';
+  button.className = "speak-button reply-action";
+  button.innerHTML = '<svg class="icon-speak" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg><svg class="icon-stop-speak" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="3" fill="currentColor"/></svg>';
   setSpeakerState(button, false);
   button.addEventListener("click", () => {
     const wasSpeaking = speakingButton === button;
@@ -653,7 +653,7 @@ function addSpeakerButton(row, text) {
     if (wasSpeaking) stopSpeaking();
     else speak(text, { locale: row.dataset.lang || undefined, button });
   });
-  actions.appendChild(button);
+  return button;
 }
 
 /* =====================================================================
@@ -1008,34 +1008,7 @@ function setActiveThread(id) {
   renderThreadList();
 }
 
-function renderThreadList() {
-  const items = [...threads].sort((a, b) => b.updatedAt - a.updatedAt).map(thread => {
-    const li = document.createElement("li");
-    li.className = "thread-item";
-    const open = document.createElement("button");
-    open.type = "button";
-    open.className = "thread-open";
-    open.dir = "auto";
-    open.textContent = thread.title;
-    open.title = thread.title;
-    if (thread.id === activeThreadId) open.setAttribute("aria-current", "true");
-    open.addEventListener("click", () => openThread(thread.id));
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "thread-delete";
-    remove.setAttribute("aria-label", `${t("deleteChat")}: ${thread.title}`);
-    remove.title = t("deleteChat");
-    remove.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
-    remove.addEventListener("click", () => {
-      if (window.confirm(t("confirmDelete", { title: thread.title }))) deleteThread(thread.id);
-    });
-    li.append(open, remove);
-    return li;
-  });
-  threadList.replaceChildren(...items);
-  sideNote.textContent = t("emptyHistory");
-  sideNote.classList.toggle("hidden", items.length > 0);
-}
+// renderThreadList() lives in workspace.js (search, pinned chats and the chat menu).
 
 /** Shows a saved conversation in the chat area. */
 function renderThread(thread) {
@@ -1052,7 +1025,7 @@ function renderThread(thread) {
       bubble.lang = message.lang;
       if (message.role === "assistant") row.dataset.lang = message.lang;
     }
-    if (message.role === "assistant") addSpeakerButton(row, message.content);
+    if (message.role === "assistant") addReplyActions(row, message.content, { threadId: thread.id, at: message.at });
   }
   if (pendingThreadId === thread.id) {
     addMessage("assistant", t("thinking"), { scroll: false }).classList.add("typing");
@@ -1193,6 +1166,8 @@ async function sendMessage(message, { spoken = false, locale = null } = {}) {
   let replied = false;
   try {
     const payload = { message: clean, history: earlier, clock: clientClock() };
+    const profile = profileForChat();     // Customize: preferences and memory notes (workspace.js)
+    if (profile) payload.profile = profile;
     if (spoken) {
       payload.input = "voice";
       if (locale) payload.lang = locale;
@@ -1241,7 +1216,8 @@ async function sendMessage(message, { spoken = false, locale = null } = {}) {
     replyBubble.lang = speakLocale;
   }
   pending = false;
-  addSpeakerButton(replyRow, replyText);
+  const savedReply = replied ? getThread(threadId)?.messages.slice(-1)[0] : null;
+  addReplyActions(replyRow, replyText, replied ? { threadId, at: savedReply?.at } : { error: true });
   updateActionButton();
 
   const continueLive = () => {
@@ -1312,6 +1288,7 @@ if (synth) {
   try { voices = synth.getVoices(); } catch { voices = []; }
 }
 buildLangOptions();
+initWorkspace();
 {
   // Reopen the conversation that was open before the page was reloaded.
   const saved = getThread(load(ACTIVE_KEY));

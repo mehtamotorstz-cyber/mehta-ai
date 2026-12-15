@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import { clockContext } from "../../lib/clock.mjs";
 import { createWithWeather, WEATHER_INSTRUCTIONS } from "../../lib/weather.mjs";
 import { CORE_INSTRUCTIONS, replyTokenLimit } from "../../lib/persona.mjs";
+import { profileContext } from "../../lib/profile.mjs";
 
 // Credentials come from Netlify AI Gateway automatically (OPENAI_API_KEY + OPENAI_BASE_URL).
 // If you set your own OPENAI_API_KEY in Netlify, that key is used instead.
@@ -62,7 +63,7 @@ export default async (req) => {
   try {
     const response = await createWithWeather(client, {
       model: process.env.OPENAI_MODEL || "gpt-6-luna",
-      instructions: INSTRUCTIONS + WEATHER_INSTRUCTIONS + clockContext(body?.clock) + voiceHint(body),
+      instructions: INSTRUCTIONS + WEATHER_INSTRUCTIONS + clockContext(body?.clock) + voiceHint(body) + profileContext(body?.profile),
       input: [...safeHistory, { role: "user", content: message }],
       max_output_tokens: replyTokenLimit(message),
     });
