@@ -3,6 +3,7 @@ import OpenAI from "openai";
 import { clockContext } from "./lib/clock.mjs";
 import { createWithWeather, WEATHER_INSTRUCTIONS } from "./lib/weather.mjs";
 import { CORE_INSTRUCTIONS, replyTokenLimit } from "./lib/persona.mjs";
+import { profileContext } from "./lib/profile.mjs";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -52,7 +53,7 @@ app.post("/api/chat", async (req, res) => {
     const model = process.env.OPENAI_MODEL || "gpt-6-luna";
     const response = await createWithWeather(client, {
       model,
-      instructions: CORE_INSTRUCTIONS + WEATHER_INSTRUCTIONS + clockContext(req.body?.clock),
+      instructions: CORE_INSTRUCTIONS + WEATHER_INSTRUCTIONS + clockContext(req.body?.clock) + profileContext(req.body?.profile),
       input: [
         ...safeHistory,
         { role: "user", content: message }

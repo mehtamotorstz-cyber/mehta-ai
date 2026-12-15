@@ -45,6 +45,13 @@ MEHTA AI's behaviour for `/api/chat` is defined in `lib/persona.mjs` (shared by 
 - When someone asks about the weather in a city or region, `/api/chat` looks the place up with the free Open-Meteo geocoding API and fetches current conditions and a 3-day forecast from the Open-Meteo forecast API (no API key needed). The logic lives in `lib/weather.mjs` and is shared by the Netlify function and `server.js`.
 - MEHTA AI answers in the user's language. If Open-Meteo is unreachable (6-second timeout per request) or the place is not found, it says so instead of inventing conditions; the rest of the chat keeps working.
 
+## Menu, Library, Projects and Customize
+- The side menu (a drawer on phones) has a chat search bar, pinned chats, and sections for Images, Library, Projects, Customize and Explore & tips. The code lives in `workspace.js`, which loads before `app.js`.
+- Every AI reply has Copy, thumbs up/down, Read aloud, Share and More options (Save to Library, Add to project, Pin chat, Download as text).
+- Library, Projects, Customize, pinned chats and feedback are stored in the browser's localStorage only (`mehta-library-v1`, `mehta-projects-v1`, `mehta-customize-v1`, `mehta-pins-v1`, `mehta-feedback-v1`). Uploaded images are shrunk before saving so they fit, but browser storage is limited to a few MB.
+- When "Use my preferences and memory in replies" is on, the name, about text, reply length, tone and memory notes from Customize are sent with each message and added to the model instructions by `lib/profile.mjs`.
+- Images creates detailed image-generation prompts through the chat. It does not generate images itself.
+
 ## Important first-release limitations
 - No user accounts yet. Chat history is saved only in the browser (localStorage) on each device; clearing site data removes it.
 - No Gmail/email connection yet. Email integration must use OAuth and explicit user permission.
